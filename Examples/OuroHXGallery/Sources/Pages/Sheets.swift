@@ -78,13 +78,14 @@ private struct Inside: View {
 
 /// `-handover rows`: two rows, each with a sheet of the same type. Next closes the first's and opens the second's while
 /// the first is still leaving; Both opens the second's with the first's still open. The
-/// second row is added a second after the first. Each row counts the times it was told its own closed.
+/// second row is added a second after the first, or `-rowLoads 5` seconds after. Each row counts the times it was told its
+/// own closed.
 private struct SheetRows: View {
     @State private var loaded = false
 
     var body: some View {
         VStack { Row(name: "First", opens: true); if loaded { Row(name: "Second", opens: false) } }
-            .task { try? await Task.sleep(for: .seconds(1)); loaded = true }
+            .task { try? await Task.sleep(for: .seconds(max(1, UserDefaults.standard.double(forKey: "rowLoads")))); loaded = true }
     }
 
     private struct Row: View {

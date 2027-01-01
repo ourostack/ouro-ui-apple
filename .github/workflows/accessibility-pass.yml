@@ -59,7 +59,7 @@ jobs:
     name: Gallery build for the audit (macos-26)
     needs: plan
     if: needs.plan.outputs.ios == 'true'
-    runs-on: macos-26
+    runs-on: ${{ github.ref == 'refs/heads/main' && 'macos-26' || 'macos-latest' }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -84,7 +84,7 @@ jobs:
   ios-audit:
     name: Audit at ${{ matrix.size }}, ${{ matrix.contrast }} contrast (macos-26)
     needs: [plan, ios-build]
-    runs-on: macos-26
+    runs-on: ${{ github.ref == 'refs/heads/main' && 'macos-26' || 'macos-latest' }}
     timeout-minutes: 60
     strategy:
       fail-fast: false
@@ -163,7 +163,7 @@ jobs:
   mac-build:
     name: Gallery for macOS (macos-26)
     if: inputs.voiceover
-    runs-on: macos-26
+    runs-on: ${{ github.ref == 'refs/heads/main' && 'macos-26' || 'macos-latest' }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -198,13 +198,47 @@ jobs:
           path: .build
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
-      - name: Guidepup, and VoiceOver set up for it
+          node-version: 24 # On 22, Guidepup's setup crashes before it prints why macOS refused it.
+      - name: Guidepup
         working-directory: scripts/voiceover-pass
+        run: npm ci
+      # macOS at times refuses this setup, and VoiceOver then never starts (ourostack/ouro-ui#7594).
+      - id: setup
+        name: VoiceOver set up for Guidepup
+        continue-on-error: true
+        working-directory: scripts/voiceover-pass
+        run: npx --no-install guidepup setup --ci
+      # A permission prompt can outlive the setup that opened it and fail the next one too, so the script tries to close it first.
+      # Pinned to a commit of ourostack/ouro-ui#7719, because the script wasn't on ouro-ui's main yet.
+      - name: The setup failed; ouro-ui's clean-up for it
+        if: steps.setup.outcome == 'failure'
+        continue-on-error: true
+        uses: actions/checkout@v4
+        with: { repository: ourostack/ouro-ui, ref: 1d08382ce76cdb6c62502831ad234fe2bee6318d, path: ouro-ui, sparse-checkout: scripts/sr-permission-prompts.mjs, sparse-checkout-cone-mode: false, persist-credentials: false }
+      - name: Print macOS's permission records and close a prompt left open
+        if: steps.setup.outcome == 'failure'
+        continue-on-error: true
+        timeout-minutes: 10
         run: |
-          npm ci
-          npx --no-install guidepup setup --ci
-          npx --no-install guidepup install
+          if [ ! -f ouro-ui/scripts/sr-permission-prompts.mjs ]; then
+            echo "::warning title=VoiceOver setup failed::The first setup failed and ouro-ui's clean-up could not be fetched, so it is tried once more without it (#853)."
+            exit 0
+          fi
+          echo "::warning title=VoiceOver setup failed::The first setup failed; trying to close any permission prompt it left, then setting up once more (#853)."
+          node ouro-ui/scripts/sr-permission-prompts.mjs
+      - id: again
+        name: VoiceOver set up once more
+        if: steps.setup.outcome == 'failure'
+        working-directory: scripts/voiceover-pass
+        run: npx --no-install guidepup setup --ci
+      - name: Both setups failed; print macOS's permission records
+        if: always() && steps.again.outcome == 'failure'
+        continue-on-error: true
+        timeout-minutes: 5
+        run: node ouro-ui/scripts/sr-permission-prompts.mjs --report
+      - name: Guidepup's own files
+        working-directory: scripts/voiceover-pass
+        run: npx --no-install guidepup install
       - name: VoiceOver reads every page
         run: |
           set -eu

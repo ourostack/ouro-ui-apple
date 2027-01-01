@@ -204,10 +204,20 @@ final class KeptPlaceTests: XCTestCase {
 
     /// The second row's sheet is opened with the first's still up: it waits, and each row hears of its own (#741).
     func testRowsWithTheirSheetsOpenTogetherEachReportTheirOwn() {
-        let app = handover("rows", swapAfter: "60", [])
+        rowsOpenTogether(swapAfter: "60", [], loaded: 3)
+    }
+
+    /// The same when the rows' layout changes around them, and the second row loads after that (#791).
+    func testARowThatLoadsAfterTheLayoutChangesKeepsItsSheet() {
+        let app = rowsOpenTogether(swapAfter: "2", ["-swapStays", "1", "-rowLoads", "4"], loaded: 6)
+        XCTAssertEqual(app.buttons["gallery.swap"].value as? String, "1", "the layout never changed")
+    }
+
+    @discardableResult private func rowsOpenTogether(swapAfter: String, _ arguments: [String], loaded: UInt32) -> XCUIApplication {
+        let app = handover("rows", swapAfter: swapAfter, arguments)
         XCTAssertTrue(app.buttons["Both"].waitForExistence(timeout: 20))
-        // The second row is added a second after the first.
-        sleep(3)
+        // Until the second row is there.
+        sleep(loaded)
         app.buttons["Both"].tap()
         sleep(1)
         XCTAssertTrue(app.staticTexts["First"].exists, "the first row's sheet went")
@@ -221,6 +231,7 @@ final class KeptPlaceTests: XCTestCase {
             sleep(1)
             XCTAssertEqual(closes.label, "\(row) closed 1 times")
         }
+        return app
     }
 
     /// Read a moment after the page can be, so that a second report would be in.

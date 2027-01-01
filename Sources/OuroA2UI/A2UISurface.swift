@@ -134,8 +134,6 @@ struct A2UIPressContext {
 struct A2UINodeView: View {
     let node: A2UINode
     let context: A2UIPressContext
-    @Environment(\.ouroColors) private var colors
-    @Environment(\.ouroTheme) private var theme
 
     var body: some View {
         content.modifier(A2UILabel(label: node.props["@label"]?.string))
@@ -143,16 +141,45 @@ struct A2UINodeView: View {
 
     @ViewBuilder private var content: some View {
         switch node.component {
+        case "TextField":
+            A2UITextField(node: node, value: context.value(at: node.text("value")))
+        case "Checkbox":
+            OuroCheckbox(node.text("label"), named: node.props["@label"]?.string, isOn: A2UIFields.bool(context.value(at: node.text("value"))), description: A2UIFields.hint(node))
+        case "Select":
+            A2UISelect(node: node, value: context.value(at: node.text("value")))
+        case "ActionButton":
+            A2UIActionButton(node: node, context: context)
+        case "ViewButton":
+            A2UIViewButton(node: node, context: context)
+        default:
+            A2UIShownView(node: node) {
+                ForEach(Array(node.children.enumerated()), id: \.offset) { _, child in
+                    A2UINodeView(node: child, context: context)
+                }
+            }
+        }
+    }
+}
+
+/// The components that only show things, which a card and an app's own screen (``OuroScreen``) both hold. Anything else
+/// draws nothing.
+struct A2UIShownView<Kids: View>: View {
+    let node: A2UINode
+    @ViewBuilder let kids: () -> Kids
+    @Environment(\.ouroColors) private var colors
+
+    var body: some View {
+        switch node.component {
         case "Card":
             // Ouro HX's card, small, at the 16 points this surface drew before. Web's is medium with its first Image as
             // edge-to-edge media; that waits for OuroCard's media slot.
-            OuroCard(size: .sm) { kids }
+            OuroCard(size: .sm) { kids() }
         case "Stack":
             let gap = A2UIMetrics.gap(node.text("gap"))
             if node.text("direction") == "horizontal" {
-                A2UIFlow(spacing: gap) { kids }
+                A2UIFlow(spacing: gap) { kids() }
             } else {
-                VStack(alignment: .leading, spacing: gap) { kids }.frame(maxWidth: .infinity, alignment: .leading)
+                VStack(alignment: .leading, spacing: gap) { kids() }.frame(maxWidth: .infinity, alignment: .leading)
             }
         case "Heading":
             Text(node.text("text"))
@@ -186,30 +213,14 @@ struct A2UINodeView: View {
         case "Separator":
             OuroSeparator()
         case "Alert":
-            OuroBanner(node.text("title"), description: node.props["text"]?.string, tone: A2UIMetrics.tone(node.text("tone")))
-        case "TextField":
-            A2UITextField(node: node, value: context.value(at: node.text("value")))
-        case "Checkbox":
-            OuroCheckbox(node.text("label"), named: node.props["@label"]?.string, isOn: A2UIFields.bool(context.value(at: node.text("value"))), description: A2UIFields.hint(node))
-        case "Select":
-            A2UISelect(node: node, value: context.value(at: node.text("value")))
-        case "ActionButton":
-            A2UIActionButton(node: node, context: context)
-        case "ViewButton":
-            A2UIViewButton(node: node, context: context)
+            OuroBanner(node.text("title"), description: node.props["text"]?.string, tone: A2UIMetrics.tone(node.props["tone"]?.string ?? "info"))
         default:
             EmptyView()
         }
     }
-
-    @ViewBuilder private var kids: some View {
-        ForEach(Array(node.children.enumerated()), id: \.offset) { _, child in
-            A2UINodeView(node: child, context: context)
-        }
-    }
 }
 
-private struct A2UILabel: ViewModifier {
+struct A2UILabel: ViewModifier {
     let label: String?
     func body(content: Content) -> some View {
         if let label { content.accessibilityLabel(label) } else { content }
@@ -266,16 +277,24 @@ struct A2UIImageView: View {
     let url: String
     let description: String
     let aspect: String
+    /// Takes the size and corners of what it is in, such as a row's media, rather than its own.
+    var fillsItsPlace = false
     @Environment(\.a2uiStoredImageLoader) private var loader
     @Environment(\.ouroColors) private var colors
     @Environment(\.ouroTheme) private var theme
 
     var body: some View {
-        Rectangle()
-            .fill(colors.muted)
-            .aspectRatio(A2UIMetrics.aspect(aspect), contentMode: .fit)
-            .overlay { picture }
-            .clipShape(RoundedRectangle(cornerRadius: theme.radius(.lg), style: .continuous))
+        let place = Rectangle().fill(colors.muted)
+        Group {
+            if fillsItsPlace {
+                place.overlay { picture }.clipped()
+            } else {
+                place
+                    .aspectRatio(A2UIMetrics.aspect(aspect), contentMode: .fit)
+                    .overlay { picture }
+                    .clipShape(RoundedRectangle(cornerRadius: theme.radius(.lg), style: .continuous))
+            }
+        }
             .accessibilityElement()
             .accessibilityLabel(description)
             .accessibilityAddTraits(.isImage)

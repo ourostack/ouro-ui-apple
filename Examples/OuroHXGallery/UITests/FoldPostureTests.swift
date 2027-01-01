@@ -59,6 +59,9 @@ final class FoldPostureTests: XCTestCase {
         }
 
         func rotateRight(file: StaticString = #filePath, line: UInt = #line) throws { try duo.rotateRight(file: file, line: line) }
+        func rotateRight(turning app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line, beforeEachTry: () -> Void = {}) throws {
+            try duo.rotateRight(turning: app, file: file, line: line, beforeEachTry: beforeEachTry)
+        }
         func shot(_ name: String, file: StaticString = #filePath, line: UInt = #line) throws { try duo.shot(name, file: file, line: line) }
         func appHasKeys(_ bundleID: String, file: StaticString = #filePath, line: UInt = #line) throws -> Bool {
             try duo.appHasKeys(bundleID, file: file, line: line)
@@ -121,7 +124,7 @@ final class FoldPostureTests: XCTestCase {
             }
             check("book", hinge: "fullyOpen")
             try hinge.shot("web-fold-\(fit)-book")
-            try hinge.rotateRight()
+            try hinge.rotateRight(turning: app)
             try hinge.set(.partiallyOpen)
             check("tabletop", hinge: "partiallyOpen")
             try hinge.shot("web-fold-\(fit)-tabletop")
@@ -135,6 +138,58 @@ final class FoldPostureTests: XCTestCase {
         }
         // Ten turns so far; two more hold the Duo as it was.
         for _ in 0..<2 { try hinge.rotateRight() }
+    }
+
+    /// Ouro HX for web's `useFoldPosture`, `useViewportSize` and `resolveFoldNavPlacement`, at the release upstream-sources.lock.json
+    /// names, in a page told the fold by `ouroReportsFold(to:)`. Its rail sits on the right side of the fold in each posture and reaches
+    /// the bottom of the screen, also in a page that opens wide and isn't folded: one that listened to `resize` alone fell short there in
+    /// some launches (ourostack/ouro-ui#7739), so that one opens three times.
+    func testTheWebHookPlacesItsRailAroundTheFold() throws {
+        var app = XCUIApplication()
+        func reopen() {
+            app.terminate()
+            app = launch("buttons", ["-webFold", "hook"])
+        }
+        func check(_ name: String, _ says: String) {
+            let rail = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Places, ")).firstMatch
+            guard rail.waitForExistence(timeout: 20) else {
+                return XCTFail("\(name): no rail. If the page says it isn't built, run npm ci && npm run build in Examples/WebFoldHook, then xcodegen generate.")
+            }
+            let told = expectation(for: NSPredicate(format: "label == %@", "Places, " + says), evaluatedWith: rail)
+            XCTAssertEqual(XCTWaiter.wait(for: [told], timeout: 20), .completed, "\(name): expected \(says), the page says \(rail.label)")
+            let at = rail.frame, window = app.windows.firstMatch.frame, held = posture(app)
+            print("[web-hook] \(name): \(rail.label) at \(at), app \(held), window \(window)")
+            XCTAssertEqual(at.maxY, window.maxY, accuracy: 2, "\(name): the rail doesn't reach the bottom of the screen")
+            if says.hasPrefix("book") { XCTAssertLessThanOrEqual(at.maxX, held.from + 1, "\(name): the rail crosses the fold") }
+            if says.hasPrefix("tabletop") { XCTAssertGreaterThanOrEqual(at.minY, held.to - 1, "\(name): the rail isn't below the fold") }
+        }
+        try hinge.set(.open)
+        for time in 1...3 {
+            reopen()
+            check("opened wide, time \(time)", "book rail first")
+        }
+        try hinge.shot("web-hook-wide")
+        try hinge.set(.partiallyOpen)
+        check("bent wide", "book rail first")
+        try hinge.set(.open)
+        try hinge.rotateRight(turning: app)
+        check("open tall", "single rail")
+        try hinge.set(.partiallyOpen)
+        check("bent tall", "tabletop rail second")
+        try hinge.shot("web-hook-bent-tall")
+        reopen()
+        check("opened while bent tall", "tabletop rail second")
+        try hinge.set(.open)
+        for _ in 0..<3 { try hinge.rotateRight() }
+        try hinge.set(.closed)
+        sleep(3)
+        app.activate()
+        check("closed", "closed rail")
+        reopen()
+        check("opened while closed", "closed rail")
+        try hinge.shot("web-hook-closed")
+        app.terminate()
+        try hinge.set(.open)
     }
 
     /// A chat in a sheet's card on one page keeps its last message above the message box as the keyboard comes and goes.
@@ -173,10 +228,13 @@ final class FoldPostureTests: XCTestCase {
         let keyboard = app.keyboards.firstMatch
         XCTAssertTrue(box.waitForExistence(timeout: 10), "no box to type in")
         var turns = 0
-        func turn() throws {
-            try hinge.rotateRight()
+        /// Turns the Duo, and returns what the reader had given right before.
+        func turn() throws -> String {
+            var all = ""
             turns += 1
+            try hinge.rotateRight(turning: app) { all = given() }
             sleep(2)
+            return all
         }
         defer {
             try? hinge.set(.open)
@@ -192,8 +250,7 @@ final class FoldPostureTests: XCTestCase {
         /// Turns the Duo with no keyboard, and remembers what the reader gives on the way: iOS lays a turn out in
         /// steps, and says where the fold is only after the first.
         func turnsBare(to name: String) throws {
-            let all = given()
-            try turn()
+            let all = try turn()
             onTheWay[name] = names(since: all)
             XCTAssertEqual(onTheWay[name]?.last, name, "turning with no keyboard")
             print("[fold-typing] to \(name), no keyboard: \(onTheWay[name] ?? [])")
@@ -242,8 +299,7 @@ final class FoldPostureTests: XCTestCase {
         /// by way of nothing the same turn doesn't show without one, and the box still takes what is typed.
         func turnsWhileTyping(to name: String, _ letter: String, _ when: String) throws {
             bringUp(when)
-            let all = given()
-            try turn()
+            let all = try turn()
             XCTAssertTrue(keyboard.waitForExistence(timeout: 10), "\(when): the keyboard should stay up through the turn")
             try hinge.shot("typing-\(when)")
             let up = reader.label
@@ -291,6 +347,7 @@ final class FoldPostureTests: XCTestCase {
     func testTypingSurvivesTheFold() throws {
         let hinge = try XCTUnwrap(self.hinge)
         defer { try? hinge.set(.open) }
+        var untappable: String?
         for go in 1...3 {
             // Open first: launched shut with these layouts, the page is built twice at once and its sheet is gone.
             try hinge.set(.open)
@@ -306,8 +363,12 @@ final class FoldPostureTests: XCTestCase {
                 XCTAssertFalse(result.summary.contains("at their end"), "the caret should have been mid-word:\n\(result.text)")
                 return
             }
-            print("iOS kept the keys from the app after a fold: Ouro Feel's typing check, go \(go) (#460)")
+            // Not known to be iOS's doing alone, so the job's summary, which shows this line, and the last word name it too.
+            let finding = result.findings.first { $0.what.contains("couldn't be tapped") }?.what
+            print("iOS kept the keys from the app after a fold: Ouro Feel's typing check, go \(go) (#460)" + (finding.map { "; \($0) (#868)" } ?? ""))
+            untappable = finding ?? untappable
         }
+        if let untappable { return XCTFail("\(untappable) (#868), in one of 3 goes that iOS kept the keys in (#460)") }
         XCTFail("iOS kept the keys from the app after a fold, 3 times (#460)")
     }
 
@@ -353,7 +414,7 @@ final class FoldPostureTests: XCTestCase {
         try hinge.set(.open)
         let app = launch("buttons"), feel = OuroFeel(app)
         for held in ["wide", "tall"] {
-            if held == "tall" { try hinge.rotateRight() }
+            if held == "tall" { try hinge.rotateRight(turning: app) }
             let window = app.windows.firstMatch.frame
             let words = app.staticTexts.allElementsBoundByIndex.filter { $0.identifier != "fold.posture" && $0.isHittable }.map(\.frame)
                 .filter { !$0.isEmpty && window.contains($0) }
@@ -376,7 +437,10 @@ final class FoldPostureTests: XCTestCase {
             for frame in frames { XCTAssertEqual(drawn(frame, words), words.count, "\(held): the film misses words on the screen") }
             XCTAssertGreaterThan(beside.joined().max() ?? 0, 128, "\(held): the light page beside a column reads as black")
         }
+        // A picture of the window would fail the test once the app is gone, so these ask the app nothing (#799).
+        let camera = feel.camera(open: true, readings: 1), before = camera().size
         app.terminate()
+        XCTAssertEqual(camera().size, before, "with the app gone, the inner screen's picture changed size")
         for _ in 0..<3 { try hinge.rotateRight() }
     }
     #endif

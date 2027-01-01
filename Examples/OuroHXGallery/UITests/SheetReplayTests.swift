@@ -26,8 +26,9 @@ extension ComponentClaimTests {
         let sheet = app.descendants(matching: .any)[OuroSheetMetrics.accessibilityIdentifier].firstMatch
         XCTAssertTrue(sheet.waitForExistence(timeout: 10), "the sheet never opened")
 
-        let body = try scrolling(in: sheet)
-        let from = body.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1))
+        sleep(1)
+        // By the title: iOS picks a row the finger starts on when it lets go, which closes this sheet (#1030).
+        let from = sheet.staticTexts["Choose a cookbook"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
         from.press(forDuration: 0, thenDragTo: from.withOffset(CGVector(dx: 0, dy: 40)), withVelocity: 100, thenHoldForDuration: 0.5)
         sleep(1)
         XCTAssertTrue(sheet.exists, "a drag of 40 points, let go at rest, closed the sheet")

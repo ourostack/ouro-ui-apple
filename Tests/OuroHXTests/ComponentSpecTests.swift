@@ -95,6 +95,7 @@ import Testing
             "cornerRadius": "The theme's xl step, 25.2 points in Pearl and 8.4 in Cookbook, so the panel's corner follows the theme.",
             "maxWidthPoints": "448 points (OuroDialogMetrics.maxWidth), web's max-w-md, narrower than core's 512.",
         ],
+        "item": ["fillInset": "This row doesn't take a colour of the app's own yet, so it has no such inset. #913 asks for one: compare this then, and delete this line."],
         "select": ["optionMinHeightTouch": "The options are the system's own menu, which sets their height."],
         "sheet": [
             "cornerRadius": "iOS draws the sheet's own corner. On a Duo's page the kit draws it (OuroSheetMetrics.bookCornerRadius).",

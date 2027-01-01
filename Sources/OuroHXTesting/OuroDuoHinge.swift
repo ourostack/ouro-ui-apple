@@ -41,6 +41,48 @@ public final class OuroDuoHinge {
         try send("Rotate Right", file: file, line: line)
     }
 
+    /// A quarter turn clockwise that `app` turned with. iOS 27's simulator now and then loses a turn: Device Hub turns the
+    /// Duo and answers "ok", and the app stays laid out as it was until the next turn, however long you wait (#924). Use
+    /// this when the next check is about how the app lies. A lost turn is made once more, by way of the other three; when
+    /// that one is lost too, this throws, so the test stops and says so. Either way the Duo ends one quarter turn on.
+    ///
+    /// - Parameters:
+    ///   - app: a running app whose window fills the open Duo and turns with it.
+    ///   - beforeEachTry: runs right before the turn, and again before the second try. Read there what you compare the
+    ///     turn with: on its way back to the start, the app is laid out both ways again.
+    public func rotateRight(turning app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line, beforeEachTry: () -> Void = {}) throws {
+        let turned = try Self.turn(wide: {
+            let window = app.windows.firstMatch.frame
+            return window.width > window.height
+        }, beforeEachTry: beforeEachTry) { try rotateRight(file: file, line: line) }
+        guard turned else {
+            let lost = TurnLost()
+            XCTFail(lost.description, file: file, line: line)
+            throw lost
+        }
+    }
+
+    /// Whether the app turned, at the first press or, after three more that take the Duo back to its start, at the fifth.
+    static func turn(wide: () -> Bool, within seconds: TimeInterval = 5, beforeEachTry: () -> Void, press: () throws -> Void) rethrows -> Bool {
+        for go in 1...2 {
+            let before = wide()
+            beforeEachTry()
+            try press()
+            let deadline = Date(timeIntervalSinceNow: seconds)
+            repeat {
+                if wide() != before { return true }
+                Thread.sleep(forTimeInterval: 0.25)
+            } while Date() < deadline
+            print("[duo-turn] iOS lost a turn, try \(go): the Duo turned and the app is still \(before ? "wide" : "tall")")
+            if go == 1 { for _ in 0..<3 { try press() } }
+        }
+        return false
+    }
+
+    private struct TurnLost: Error, CustomStringConvertible {
+        let description = "iOS lost the Duo's turn, 2 times: Device Hub turned it and the app stayed as it was (#924)"
+    }
+
     /// The Mac's screenshot of every Duo display, saved as `shots/<name>.png` in the request directory.
     public func shot(_ name: String, file: StaticString = #filePath, line: UInt = #line) throws {
         try send("shot \(name)", file: file, line: line)

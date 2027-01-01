@@ -5,8 +5,8 @@
 When CI ends on `main`, [`release.yml`](.github/workflows/release.yml) looks for the newest commit whose own run passed. If something
 apps get has changed since the last release, it:
 
-1. runs the component claims on iOS 27 for that commit ([`ios27-claims.yml`](.github/workflows/ios27-claims.yml)). CI proves them on
-   iOS 26 only, and iOS 27 is what people run.
+1. takes the log of the component claims on iOS 27 from that run ([`ios27-claims.yml`](.github/workflows/ios27-claims.yml)). CI's other
+   jobs prove them on iOS 26 only, and iOS 27 is what people run. If that run has no passed claims, the release runs them first.
 2. tags the commit and publishes it, with the merged pull requests as its notes and the claims' log attached.
 3. starts [`xray-apps.yml`](.github/workflows/xray-apps.yml) and [`see-it-working.yml`](.github/workflows/see-it-working.yml), and
    merges the new install line (`exact:`) into the README and `docs/ouro-feel/README.md`.
@@ -24,8 +24,10 @@ The site ([ui.ouroboros.bot](https://ui.ouroboros.bot)) and the apps follow by t
   merged and the run waiting behind it contains that fix. Look at the waiting run's commit first: if it's an older one, that one
   starts and fails the same way. A run that failed on a broken runner doesn't count, because a rerun can still pass.
 - **A failed run on `main` winds itself down.** Once a job has failed, each Mac job that starts after it ends at once, red, with
-  "Not run: this main run had already failed". Jobs already testing finish, and then the waiting run starts. Read the job that
-  failed first: the ones that say "Not run" tested nothing.
+  "Not run: this main run had already failed". Jobs already testing finish. Then, if a newer push is waiting, the run is
+  cancelled within about two minutes, so jobs still queued for a Mac don't hold the fix back
+  ([`scripts/ci-stop-failed-run.py`](scripts/ci-stop-failed-run.py)). GitHub shows such a run as cancelled, but it failed: read the
+  job that failed first. The ones that say "Not run" tested nothing.
 - **The version follows what changed** ([`scripts/next-release.py`](scripts/next-release.py)): new public API makes a minor release, a
   pull request titled `Breaking:` a major one, and anything else a patch. It can't see a new requirement in a public protocol, which
   breaks the apps that adopt it, so title that `Breaking:`.
@@ -40,7 +42,7 @@ An issue titled "An Ouro UI for Apple release didn't go out by itself" says why.
 
 - A claim that failed is a bug: fix it on `main`, and the next passed commit is released.
 - If the Mac or the network failed, start the failed jobs again: `gh run rerun <run id> --failed`. It carries on where the release stopped.
-- Claims that failed twice on a commit aren't tried on it again by themselves. `gh workflow run release.yml` tries once more.
+- Claims that failed twice in the Release workflow on a commit aren't tried on it again by themselves. `gh workflow run release.yml` tries once more.
 - A version tag with no release stops the next one: publish it, or delete the tag.
 - If `X-ray our apps` fails after a release and no open issue has the cause, file it before you rerun anything.
 

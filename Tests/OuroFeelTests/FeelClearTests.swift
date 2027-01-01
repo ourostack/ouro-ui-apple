@@ -427,6 +427,33 @@ private func row(_ key: String, x: CGFloat = 20, y: CGFloat, width: CGFloat, scr
         #expect(!passes(0) && passes(40))
     }
 
+    /// An iPad app in a floating window, whose own snapshot places it as if it filled the screen (#891). The frames are the
+    /// simulator's (run 52871155000): `given` is SpringBoard's bar, `shown` the window on the screen.
+    @Test(arguments: [
+        (CGRect(x: 1000, y: 0, width: 32, height: 1376), CGRect(x: 77, y: 1, width: 1222, height: 916), true),
+        (CGRect(x: 1000, y: 0, width: 32, height: 1376), CGRect(x: 154, y: 79, width: 1222, height: 916), false),
+        (CGRect(x: 0, y: 0, width: 32, height: 1376), CGRect(x: 77, y: 1, width: 1222, height: 916), true),
+        (CGRect(x: 0, y: 0, width: 32, height: 1376), CGRect(x: 154, y: 79, width: 1222, height: 916), false),
+        (CGRect(x: 0, y: 0, width: 1032, height: 32), CGRect(x: 0, y: 301, width: 1032, height: 774), false),
+    ])
+    func aFloatingWindowIsUnderTheStatusBarOnlyWhereItReachesIt(given: CGRect, shown: CGRect, isUnder: Bool) throws {
+        let window = CGRect(x: 0, y: 0, width: 1376, height: 1032), screen = CGSize(width: 1032, height: 1376)
+        let over = try #require(FeelClear.overFloatingWindow(given, parts: [given], screen: screen, shown: shown, window: window))
+        #expect(over.parts == [over.bar])
+        #expect(abs(over.bar.maxY - (32 - shown.minY) * window.height / shown.height) < 0.01)
+        let close = row("Close", x: 0, y: 0, width: 100, scroll: nil)
+        let status = FeelChrome(kind: .status, key: "status area", frame: over.bar)
+        #expect(FeelClear.check(content: [close], chrome: [status], window: window, pose: "floating").passed == !isUnder)
+    }
+
+    @Test func theEmptyBarInAFloatingWindowIsNotTheScreens() {
+        let window = CGRect(x: 0, y: 0, width: 1376, height: 1032), screen = CGSize(width: 1032, height: 1376)
+        for (bar, shown) in [(CGRect(x: 921, y: 154, width: 32, height: 1222), CGRect(x: 154, y: 79, width: 1222, height: 916)),
+                             (CGRect(x: 0, y: 301, width: 1032, height: 32), CGRect(x: 0, y: 301, width: 1032, height: 774))] {
+            #expect(FeelClear.overFloatingWindow(bar, parts: [], screen: screen, shown: shown, window: window) == nil)
+        }
+    }
+
     @Test func aBarAlreadyAlongTheTopOrAPhonesIsLeftAlone() {
         let upright = CGRect(x: 0, y: 0, width: 1032, height: 1376), wide = CGRect(x: 0, y: 0, width: 1376, height: 1032)
         #expect(FeelClear.alongTheTop(CGRect(x: 0, y: 0, width: 1032, height: 32), parts: [], in: upright) == nil)

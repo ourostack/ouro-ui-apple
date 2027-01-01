@@ -48,6 +48,19 @@ extension ComponentClaimTests {
         }
     }
 
+    /// Claim keyboard.operable, with two dialogs on one view: Escape closes the one on top, and Escape again closes the one
+    /// under it. In v1.28.0 the second Escape did nothing on iPad and iPhone.
+    func testEscapeClosesADialogAndThenTheOneUnderIt() {
+        let app = launchForKeys("dialogs", extra: ["-dialogOverDialog", "1"])
+        app.buttons["Rename recipe"].tap()
+        XCTAssertTrue(app.buttons["Delete instead"].waitForExistence(timeout: 5), "\"Rename recipe\" did not open its dialog")
+        app.buttons["Delete instead"].tap()
+        XCTAssertTrue(app.buttons["Cancel"].waitForExistence(timeout: 5), "\"Delete instead\" did not open the confirmation")
+        XCTAssertTrue(Self.pressEscape(app, closing: app.buttons["Cancel"]), "Escape did not close the confirmation on top")
+        XCTAssertTrue(app.buttons["Done"].exists, "one Escape closed the dialog underneath too")
+        XCTAssertTrue(Self.pressEscape(app, closing: app.buttons["Done"]), "the second Escape did not close the dialog underneath")
+    }
+
     /// Opens the select's menu in a launch of its own and presses Escape: whether the menu closed. Escape chooses nothing.
     private func escapeClosesTheSelect() -> Bool {
         let app = launchForKeys("forms")

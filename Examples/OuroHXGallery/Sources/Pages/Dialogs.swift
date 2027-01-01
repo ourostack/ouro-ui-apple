@@ -22,6 +22,8 @@ struct DialogsPage: View {
         .frame(maxWidth: .infinity, minHeight: 480, alignment: .topLeading)
         .ouroDialog("Rename recipe", isPresented: $showing, description: "Pick a name you will find again.") {
             Text("Lemon orzo")
+            // For the UI test that opens a dialog over this one.
+            if UserDefaults.standard.bool(forKey: "dialogOverDialog") { OuroButton("Delete instead", variant: .outline) { confirming = true } }
         } actions: {
             OuroButton("Done") { showing = false }
         }

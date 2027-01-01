@@ -4,6 +4,7 @@
     python3 -I scripts/ci-simulator.py start <name> [--no-first-boot-jobs]   # create one, start booting it, write UDID to $GITHUB_ENV
     python3 -I scripts/ci-simulator.py wait <name> [s] [--no-first-boot-jobs]   # wait for $UDID to finish booting (default 300 s)
     python3 -I scripts/ci-simulator.py quiet <udid> [--no-first-boot-jobs]   # for a simulator another script booted: its jobs go, as after `wait`
+    python3 -I scripts/ci-simulator.py finish <name>   # with OURO_RECORD_SIMULATOR=1: observed shutdown of this job's created devices, never delete or kill
     python3 -I scripts/ci-simulator.py --selftest
 
 OURO_SIM_DEVICE names the phone itself ("iPhone SE (3rd generation)"), or several to try in order, separated by |
@@ -49,6 +50,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import uuid
 from pathlib import Path
 
 DEVICES = ["iPhone 17 Pro", "iPhone 16 Pro", "iPhone 16"]
@@ -94,6 +96,126 @@ def state_dir():
     return d
 
 
+def owner():
+    fields = ("GITHUB_REPOSITORY", "GITHUB_RUN_ID", "GITHUB_RUN_ATTEMPT", "GITHUB_JOB", "GITHUB_SHA")
+    context = {field: os.environ.get(field, "") for field in fields}
+    if not alone_on_this_mac() or not all(context.values()):
+        raise ValueError("Owned simulator recording requires a complete GitHub-hosted job identity.")
+    return context
+
+
+def ownership_path(name):
+    if not name or any(character not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_" for character in name):
+        raise ValueError("The owned simulator name is invalid.")
+    return state_dir() / f"{name}.owned.json"
+
+
+def owned(name):
+    path = ownership_path(name)
+    record = json.loads(path.read_text())
+    if record.get("context") != owner() or record.get("name") != name:
+        raise ValueError("The simulator ownership record belongs to another job.")
+    created = record.get("created")
+    if not isinstance(created, list) or not created:
+        raise ValueError("The simulator ownership record has no actual creation.")
+    if any(not isinstance(item, dict) or not isinstance(item.get("udid"), str) for item in created):
+        raise ValueError("The simulator creation record is malformed.")
+    if not isinstance(record.get("shutdown"), list) or not isinstance(record.get("errors"), list):
+        raise ValueError("The simulator lifecycle record is malformed.")
+    identifiers = [str(uuid.UUID(item["udid"])) for item in created]
+    if len(set(identifiers)) != len(identifiers):
+        raise ValueError("The simulator ownership record repeats a device.")
+    return path, record
+
+
+def record_created(name, udid, device, runtime):
+    path = ownership_path(name)
+    if path.exists():
+        _, record = owned(name)
+    else:
+        record = {"context": owner(), "name": name, "created": [], "shutdown": [], "errors": []}
+    identifier = str(uuid.UUID(udid))
+    if any(item["udid"] == identifier for item in record["created"]):
+        raise ValueError("The simulator creation repeats an already owned device.")
+    record["created"].append({"udid": identifier, "device": device, "runtime": runtime})
+    path.write_text(json.dumps(record) + "\n")
+
+
+def owned_name(udid):
+    owner()
+    identifier = str(uuid.UUID(udid))
+    matches = []
+    for path in state_dir().glob("*.owned.json"):
+        name = path.name.removesuffix(".owned.json")
+        _, record = owned(name)
+        if any(item["udid"] == identifier for item in record["created"]):
+            matches.append(name)
+    if len(matches) != 1:
+        raise ValueError("The simulator has no unique creation by this job.")
+    return matches[0]
+
+
+def shutdown_owned(name, udid):
+    path, record = owned(name)
+    identifier = str(uuid.UUID(udid))
+    if not any(item["udid"] == identifier for item in record["created"]):
+        raise ValueError("This job did not create the simulator to shut down.")
+
+    def device():
+        result = simctl("list", "devices", "-j", timeout=30)
+        if result.returncode:
+            raise ValueError(f"Cannot observe the owned simulator: {result.stderr.strip()}")
+        data = json.loads(result.stdout)
+        groups = data.get("devices")
+        if not isinstance(groups, dict) or any(not isinstance(group, list) for group in groups.values()):
+            raise ValueError("The simulator service returned a malformed device list.")
+        if any(not isinstance(item, dict) for group in groups.values() for item in group):
+            raise ValueError("The simulator service returned a malformed device.")
+        matches = [item for group in groups.values() for item in group if isinstance(item.get("udid"), str) and item["udid"].lower() == identifier]
+        if len(matches) != 1 or not isinstance(matches[0].get("state"), str):
+            raise ValueError("The created simulator is missing or its state is invalid.")
+        return matches[0]
+
+    before = device()
+    observation = {"udid": identifier, "before": before}
+    record["shutdown"].append(observation)
+    path.write_text(json.dumps(record) + "\n")
+    failure = None
+    if before["state"] != "Shutdown":
+        result = simctl("shutdown", identifier, timeout=30)
+        if result.returncode:
+            failure = f"Owned simulator shutdown failed: {result.stderr.strip()}"
+            observation["error"] = failure
+            path.write_text(json.dumps(record) + "\n")
+    after = device()
+    observation["after"] = after
+    path.write_text(json.dumps(record) + "\n")
+    if failure:
+        raise ValueError(failure)
+    if after["state"] != "Shutdown":
+        raise ValueError("The owned simulator did not reach Shutdown.")
+    return record
+
+
+def finish(name):
+    path, record = owned(name)
+    current = os.environ.get("UDID")
+    if current and str(uuid.UUID(current)) != record["created"][-1]["udid"]:
+        raise ValueError("The current simulator contradicts this job's creation record.")
+    failed = bool(record["errors"])
+    for item in record["created"]:
+        try:
+            shutdown_owned(name, item["udid"])
+        except (OSError, ValueError, KeyError, TypeError, subprocess.TimeoutExpired) as error:
+            failed = True
+            _, current = owned(name)
+            current["errors"].append({"udid": item["udid"], "error": str(error)})
+            path.write_text(json.dumps(current) + "\n")
+            print(f"::error::Owned simulator shutdown failed: {error}", file=sys.stderr)
+    print(path.read_text(), end="")
+    return int(failed)
+
+
 def version(v):
     return [int(p) for p in v.split(".")]
 
@@ -131,6 +253,9 @@ def end(udid, ps=processes, kill=os.kill, nap=time.sleep):
     """Shut the device down and delete it. Where those hang the phone is still running, and beside the fresh one it leaves
     the runner's 3 cores too busy to answer a test (run 52054770835, #560). So kill its launchd_sim, which every process of
     a simulator is a child of, and those children. One that survives fails the step."""
+    if os.environ.get("OURO_RECORD_SIMULATOR") == "1":
+        shutdown_owned(owned_name(udid), udid)
+        return
     quietly("shutdown", udid)
     quietly("delete", udid)
 
@@ -250,6 +375,11 @@ def list_runtimes(run=simctl):
 
 
 def create(name):
+    if os.environ.get("OURO_RECORD_SIMULATOR") == "1":
+        owner()
+        path = ownership_path(name)
+        if path.exists():
+            owned(name)
     sdk = subprocess.run(["xcrun", "--sdk", "iphonesimulator", "--show-sdk-version"], capture_output=True, text=True,
                          check=True, timeout=60).stdout.strip()
     runtime = newest_ios_runtime(list_runtimes(), sdk)
@@ -261,6 +391,8 @@ def create(name):
             continue
         if out.returncode == 0 and out.stdout.strip():
             udid = out.stdout.strip()
+            if os.environ.get("OURO_RECORD_SIMULATOR") == "1":
+                record_created(name, udid, device, runtime)
             print(f"Using {device} on {runtime}: {udid}")
             return udid
     raise SystemExit(f"ci-simulator: could not create any of {devices()} on {runtime}")
@@ -299,6 +431,8 @@ def describe(code, limit):
 
 
 def booted(udid, first_boot_jobs_too):
+    if os.environ.get("OURO_RECORD_SIMULATOR") == "1":
+        owned_name(udid)
     print(f"{udid} booted", flush=True)
     if alone_on_this_mac():
         quiet(udid, udid, unwanted(first_boot_jobs_too))
@@ -308,6 +442,8 @@ def booted(udid, first_boot_jobs_too):
 def main(argv):
     if argv == ["--selftest"]:
         return selftest()
+    if len(argv) == 2 and argv[0] == "finish":
+        return finish(argv[1])
     if len(argv) >= 2 and argv[0] == "start":
         udid = create(argv[1])
         export(udid)
@@ -320,11 +456,16 @@ def main(argv):
         argv = argv[:-1] if all_jobs else argv
         name, limit = argv[1], int(argv[2]) if len(argv) > 2 else 300
         udid = os.environ["UDID"]
+        if os.environ.get("OURO_RECORD_SIMULATOR") == "1":
+            _, record = owned(name)
+            if str(uuid.UUID(udid)) != record["created"][-1]["udid"]:
+                raise ValueError("The current simulator contradicts this job's latest creation.")
         code = wait_boot(udid, limit)
         if code == 0:
             return booted(udid, all_jobs)
         tail = (state_dir() / f"{udid}.log").read_text(errors="replace")[-2000:]
-        print(f"::warning title=Infrastructure retry::Simulator {udid}: {describe(code, limit)}. Deleting it and booting a fresh one (spoonjoy-apple#218).")
+        action = "Stopping" if os.environ.get("OURO_RECORD_SIMULATOR") == "1" else "Deleting"
+        print(f"::warning title=Infrastructure retry::Simulator {udid}: {describe(code, limit)}. {action} it and booting a fresh one (spoonjoy-apple#218).")
         print(tail)
         end(udid)
         udid = create(name)

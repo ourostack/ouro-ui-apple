@@ -18,6 +18,12 @@ spec = importlib.util.spec_from_file_location("products", Path(__file__).with_na
 products = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(products)
 real_identity = products.identity
+results_spec = importlib.util.spec_from_file_location("results", Path(__file__).with_name("ci-results.py"))
+results = importlib.util.module_from_spec(results_spec)
+results_spec.loader.exec_module(results)
+simulator_spec = importlib.util.spec_from_file_location("simulator", Path(__file__).with_name("ci-simulator.py"))
+simulator = importlib.util.module_from_spec(simulator_spec)
+simulator_spec.loader.exec_module(simulator)
 
 
 class ProductTests(unittest.TestCase):
@@ -35,7 +41,7 @@ class ProductTests(unittest.TestCase):
         self.stamp = self.root / "stamp.json"
         self.stamp.write_text(json.dumps(self.recorded), encoding="utf-8")
         self.run = self.folder / "App_iphonesimulator27.1-arm64.xctestrun"
-        self.run.write_bytes(plistlib.dumps({"TestBundlePath": "__TESTROOT__/Debug-iphonesimulator/App.app"}))
+        self.run.write_bytes(plistlib.dumps({"UITargetAppPath": "__TESTROOT__/Debug-iphonesimulator/App.app"}))
         self.app = self.folder / "Debug-iphonesimulator" / "App.app"
         self.app.mkdir(parents=True)
         (self.app / "Info.plist").write_bytes(plistlib.dumps({
@@ -70,6 +76,23 @@ class ProductTests(unittest.TestCase):
                     products.check(archive)
         self.identity.return_value = self.recorded
 
+    def test_ui_target_sdk_is_checked_not_xcodes_prebuilt_test_host(self):
+        runner = self.folder / "Debug-iphonesimulator" / "AppUITests-Runner.app"
+        runner.mkdir()
+        (runner / "Info.plist").write_bytes(plistlib.dumps({
+            "DTPlatformName": "iphonesimulator", "DTSDKBuild": "prebuilt SDK",
+            "DTXcodeBuild": "prebuilt Xcode", "CFBundleExecutable": "AppUITests-Runner",
+        }))
+        (runner / "AppUITests-Runner").write_bytes(b"prebuilt XCTest host")
+        self.run.write_bytes(plistlib.dumps({"UITargetAppPath": "__TESTROOT__/Debug-iphonesimulator/App.app",
+                                            "TestHostPath": "__TESTROOT__/Debug-iphonesimulator/AppUITests-Runner.app"}))
+        products.check(self.sealed())
+        info = plistlib.loads((self.app / "Info.plist").read_bytes())
+        info["DTSDKBuild"] = "another SDK"
+        (self.app / "Info.plist").write_bytes(plistlib.dumps(info))
+        with self.assertRaisesRegex(ValueError, "compiled SDK"):
+            products.seal(self.stamp, self.folder)
+
     def test_changed_binary_and_missing_manifest_fail(self):
         self.sealed()
         (self.app / "App").write_bytes(b"changed after compilation")
@@ -87,7 +110,7 @@ class ProductTests(unittest.TestCase):
         info = plistlib.loads((self.app / "Info.plist").read_bytes())
         info["DTSDKBuild"] = "other SDK"
         (self.app / "Info.plist").write_bytes(plistlib.dumps(info))
-        with self.assertRaisesRegex(ValueError, "compiled app's SDK"):
+        with self.assertRaisesRegex(ValueError, "compiled SDK"):
             products.seal(self.stamp, self.folder)
         self.run.unlink()
         with self.assertRaisesRegex(ValueError, "single simulator"):
@@ -244,6 +267,257 @@ class ProductTests(unittest.TestCase):
                 self.assertNotEqual(done.returncode, 0, done.stdout + done.stderr)
                 self.assertIn("synthetic identity mismatch", done.stdout + done.stderr)
                 self.assertFalse((runner / "unpacked").exists())
+
+
+class OwnedSimulatorTests(unittest.TestCase):
+    def setUp(self):
+        self.temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temporary.cleanup)
+        self.root = Path(self.temporary.name)
+        self.environment = patch.dict(os.environ, {
+            "RUNNER_TEMP": str(self.root), "GITHUB_ACTIONS": "true", "RUNNER_ENVIRONMENT": "github-hosted",
+            "GITHUB_REPOSITORY": "synthetic/app", "GITHUB_RUN_ID": "1", "GITHUB_RUN_ATTEMPT": "1",
+            "GITHUB_JOB": "native", "GITHUB_SHA": "1" * 40, "OURO_RECORD_SIMULATOR": "1", "UDID": "",
+        })
+        self.environment.start()
+        self.addCleanup(self.environment.stop)
+        self.first = "00000000-0000-0000-0000-000000000001"
+        self.second = "00000000-0000-0000-0000-000000000002"
+        simulator.record_created("proof", self.first, "Synthetic phone", "Synthetic runtime")
+
+    def test_foreign_or_stale_identity_never_calls_the_simulator(self):
+        with patch.object(simulator, "simctl") as commands:
+            with patch.dict(os.environ, {"UDID": self.second}), self.assertRaisesRegex(ValueError, "contradicts"):
+                simulator.finish("proof")
+            with patch.dict(os.environ, {"GITHUB_RUN_ID": "other"}), self.assertRaisesRegex(ValueError, "another job"):
+                simulator.finish("proof")
+            commands.assert_not_called()
+
+    def test_incomplete_shared_or_foreign_creation_never_controls_the_simulator(self):
+        for context in ({"GITHUB_SHA": ""}, {"RUNNER_ENVIRONMENT": "self-hosted"}):
+            with self.subTest(context=context), patch.dict(os.environ, context), \
+                    patch.object(simulator, "simctl") as commands, patch.object(simulator.subprocess, "run") as sdk:
+                with self.assertRaisesRegex(ValueError, "GitHub-hosted"):
+                    simulator.create("new-proof")
+                commands.assert_not_called()
+                sdk.assert_not_called()
+        with patch.dict(os.environ, {"GITHUB_RUN_ID": "other"}), \
+                patch.object(simulator, "simctl") as commands, patch.object(simulator.subprocess, "run") as sdk:
+            with self.assertRaisesRegex(ValueError, "another job"):
+                simulator.create("proof")
+            commands.assert_not_called()
+            sdk.assert_not_called()
+
+    def test_foreign_or_retired_current_phone_cannot_wait_quiet_or_finish(self):
+        with patch.dict(os.environ, {"UDID": self.second}), patch.object(simulator, "wait_boot") as waiting, \
+                patch.object(simulator, "quiet") as controls:
+            with self.assertRaisesRegex(ValueError, "latest creation"):
+                simulator.main(["wait", "proof", "1"])
+            with self.assertRaisesRegex(ValueError, "unique creation"):
+                simulator.main(["quiet", self.second])
+            waiting.assert_not_called()
+            controls.assert_not_called()
+        simulator.record_created("proof", self.second, "Synthetic phone", "Synthetic runtime")
+        with patch.dict(os.environ, {"UDID": self.first}), patch.object(simulator, "simctl") as controls:
+            with self.assertRaisesRegex(ValueError, "contradicts"):
+                simulator.finish("proof")
+            controls.assert_not_called()
+
+    def test_every_created_attempt_has_actual_before_and_after_state(self):
+        states = {self.first: "Booted"}
+        calls = []
+
+        def command(*args, **kwargs):
+            calls.append(args)
+            if args[0] == "shutdown":
+                states[args[1]] = "Shutdown"
+                return subprocess.CompletedProcess(args, 0, "", "")
+            return subprocess.CompletedProcess(args, 0, json.dumps({"devices": {"runtime": [
+                {"udid": identifier, "state": state} for identifier, state in states.items()
+            ]}}), "")
+
+        def replacement(name):
+            simulator.record_created(name, self.second, "Synthetic phone", "Synthetic runtime")
+            states[self.second] = "Booted"
+            return self.second
+
+        (simulator.state_dir() / f"{self.first}.log").write_text("Synthetic first boot failed.")
+        with patch.object(simulator, "simctl", side_effect=command), patch.object(simulator, "create", side_effect=replacement), \
+                patch.object(simulator, "wait_boot", side_effect=[1, 0]), patch.object(simulator, "boot"), \
+                patch.object(simulator, "booted", return_value=0), patch.dict(os.environ, {"UDID": self.first}):
+            self.assertEqual(simulator.main(["wait", "proof", "1"]), 0)
+            with patch.dict(os.environ, {"UDID": self.second}):
+                self.assertEqual(simulator.finish("proof"), 0)
+        _, record = simulator.owned("proof")
+        self.assertEqual({item["udid"] for item in record["created"]}, set(states))
+        self.assertEqual({item["udid"] for item in record["shutdown"]}, set(states))
+        self.assertTrue(all(item["after"]["state"] == "Shutdown" for item in record["shutdown"]))
+        self.assertFalse(any(call[0] == "delete" for call in calls))
+
+    def test_missing_malformed_failed_or_unobserved_shutdown_cannot_pass(self):
+        for response in (
+            subprocess.CompletedProcess([], 0, '{"devices":{}}', ""),
+            subprocess.CompletedProcess([], 0, '{"devices":[]}', ""),
+            subprocess.CompletedProcess([], 1, "", "failed"),
+        ):
+            with self.subTest(response=response), patch.object(simulator, "simctl", return_value=response):
+                with self.assertRaises(ValueError):
+                    simulator.shutdown_owned("proof", self.first)
+        booted = subprocess.CompletedProcess([], 0, json.dumps({
+            "devices": {"runtime": [{"udid": self.first, "state": "Booted"}]},
+        }), "")
+        failed = subprocess.CompletedProcess([], 1, "", "shutdown failed")
+        with patch.object(simulator, "simctl", side_effect=[booted, failed, booted]), self.assertRaisesRegex(ValueError, "shutdown failed"):
+            simulator.shutdown_owned("proof", self.first)
+        with patch.object(simulator, "simctl", side_effect=[booted, subprocess.CompletedProcess([], 0, "", ""), booted]):
+            with self.assertRaisesRegex(ValueError, "reach Shutdown"):
+                simulator.shutdown_owned("proof", self.first)
+
+    def test_failed_shutdown_retains_both_actual_states_and_the_error(self):
+        snapshot = {"udid": self.first, "state": "Booted", "name": "Synthetic phone"}
+        booted = subprocess.CompletedProcess([], 0, json.dumps({"devices": {"runtime": [snapshot]}}), "")
+        with patch.object(simulator, "simctl", side_effect=[booted, subprocess.CompletedProcess([], 0, "", ""), booted]):
+            self.assertEqual(simulator.finish("proof"), 1)
+        _, record = simulator.owned("proof")
+        self.assertEqual(record["shutdown"], [{"udid": self.first, "before": snapshot, "after": snapshot}])
+        self.assertEqual(record["errors"][0]["udid"], self.first)
+        self.assertIn("reach Shutdown", record["errors"][0]["error"])
+
+
+class ResultTests(unittest.TestCase):
+    def setUp(self):
+        self.temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temporary.cleanup)
+        self.root = Path(self.temporary.name)
+        self.bundle = self.root / "real-input.xcresult"
+        self.bundle.mkdir()
+        self.output = self.root / "recording"
+
+    def test_recursive_cases_and_raw_activity_associations_are_preserved(self):
+        identifiers = ["First/test()", "Second/test(value: slash/and spaces)"]
+        tree = {"testNodes": [{"children": [
+            {"nodeType": "Test Case", "nodeIdentifier": identifier} for identifier in identifiers
+        ]}]}
+        activities = {}
+        calls = []
+
+        def sdk(*arguments):
+            calls.append(arguments)
+            if arguments[0] == "export":
+                (self.output / "manifest.json").write_text("[]", encoding="utf-8")
+                return ""
+            if arguments[2] == "tests":
+                return json.dumps(tree)
+            activity = ' ' + json.dumps({
+                "testIdentifier": arguments[-1],
+                "testRuns": [{"activities": [{"title": "Pinch inward"}]}],
+            }) + "\n"
+            activities[arguments[-1]] = activity
+            return activity
+
+        with patch.object(results, "command", side_effect=sdk):
+            results.export(self.bundle, self.output)
+        metadata = self.output / "native-metadata"
+        index = json.loads((metadata / "index.json").read_text(encoding="utf-8"))
+        self.assertEqual([case["identifier"] for case in index["cases"]], identifiers)
+        for case in index["cases"]:
+            self.assertEqual((metadata / case["file"]).read_text(encoding="utf-8"), activities[case["identifier"]])
+        self.assertEqual([call[-1] for call in calls if call[2] == "activities"], identifiers)
+        self.assertEqual(sum(call[0] == "export" for call in calls), 1)
+
+    def test_missing_duplicate_and_malformed_cases_cannot_export(self):
+        for raw in ("{}", '{"testNodes":[42]}', '{"testNodes":[null]}', '{"testNodes":[{}]}',
+                    '{"testNodes":[{"children":42}]}', '{"testNodes":[{"nodeType":"Test Case"}]}',
+                    '{"testNodes":[{"nodeType":"Test Case","nodeIdentifier":"same"},'
+                    '{"nodeType":"Test Case","nodeIdentifier":"same"}]}', "not-json"):
+            with self.subTest(raw=raw), patch.object(results, "command", return_value=raw):
+                with self.assertRaises((ValueError, json.JSONDecodeError)):
+                    results.export(self.bundle, self.output)
+                self.assertFalse(self.output.exists())
+
+    def test_interrupted_empty_attempt_records_zero_actual_cases_without_inventing_a_verdict(self):
+        tree = '{"testNodes":[]}'
+
+        def sdk(*arguments):
+            if arguments[0] == "export":
+                (self.output / "manifest.json").write_text("[]", encoding="utf-8")
+                return ""
+            return tree
+
+        with patch.object(results, "command", side_effect=sdk):
+            results.export(self.bundle, self.output)
+        index = json.loads((self.output / "native-metadata" / "index.json").read_text(encoding="utf-8"))
+        self.assertEqual(index["cases"], [])
+        self.assertEqual((self.output / "native-metadata" / "tests.json").read_text(encoding="utf-8"), tree)
+
+    def test_scalar_manifests_and_missing_or_foreign_activity_contexts_fail(self):
+        for raw in ("null", '"not a manifest"', "42", "[{}]", '[{"attachments":[{}]}]'):
+            with self.subTest(manifest=raw), self.assertRaises(ValueError):
+                results.attachment_manifest(raw)
+        for value in (
+            {"error": "activities unavailable"},
+            {"testIdentifier": "Other/test", "testRuns": [{"activities": []}]},
+            {"testIdentifier": "One/test", "testRuns": []},
+            {"testIdentifier": "One/test", "testRuns": [{"activities": [{"childActivities": []}]}]},
+        ):
+            with self.subTest(activity=value), self.assertRaises(ValueError):
+                results.activity_document(json.dumps(value), "One/test")
+
+    def test_sdk_failure_and_missing_manifest_are_not_success(self):
+        with patch.object(results, "command", side_effect=subprocess.CalledProcessError(1, "xcrun")):
+            with self.assertRaises(subprocess.CalledProcessError):
+                results.export(self.bundle, self.output)
+        tree = '{"testNodes":[{"nodeType":"Test Case","nodeIdentifier":"One/test"}]}'
+        with patch.object(results, "command", side_effect=[tree, ""]):
+            with self.assertRaisesRegex(ValueError, "manifest"):
+                results.export(self.bundle, self.output)
+
+    def test_always_export_keeps_second_attempt_when_first_export_fails(self):
+        folder = self.root / "feel"
+        (folder / "feel-attempt-1.xcresult").mkdir(parents=True)
+        (folder / "feel.xcresult").mkdir()
+        tooling = self.root / "tooling" / "scripts"
+        tooling.mkdir(parents=True)
+        (tooling / "ci-results.py").write_text("", encoding="utf-8")
+        workflow = Path(__file__).resolve().parent.parent / ".github" / "workflows" / "feel-phones.yml"
+        lines = workflow.read_text(encoding="utf-8").splitlines()
+        start = lines.index("      - name: Keep every raw attempt's activities and attachments with reused products")
+        run = next(i for i in range(start, len(lines)) if lines[i] == "        run: |")
+        self.assertTrue(any("if: always()" in line for line in lines[start:run]))
+        body = []
+        for line in lines[run + 1:]:
+            if line and not line.startswith("          "):
+                break
+            body.append(line[10:] if line else "")
+        windows_bash = Path(os.environ.get("ProgramFiles", ""), "Git", "bin", "bash.exe")
+        bash = str(windows_bash) if os.name == "nt" and windows_bash.is_file() else shutil.which("bash")
+        self.assertIsNotNone(bash, "The workflow regression needs Bash.")
+        script = "\n".join([
+            "python3() { basename \"$3\" >> recorded; case \"$3\" in *attempt-1*) return 1;; esac; }",
+            "export RUNNER_TEMP=.",
+            *body,
+        ])
+        done = subprocess.run([bash, "-c", script], cwd=self.root, capture_output=True, text=True, timeout=10)
+        self.assertNotEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertEqual((self.root / "recorded").read_text(encoding="utf-8").splitlines(),
+                         ["feel-attempt-1.xcresult", "feel.xcresult"])
+
+    def test_missing_and_escaping_exported_files_fail(self):
+        tree = '{"testNodes":[{"nodeType":"Test Case","nodeIdentifier":"One/test"}]}'
+        for filename in ("missing.txt", "../outside.txt"):
+            with self.subTest(filename=filename):
+                output = self.root / filename.replace("/", "-")
+
+                def sdk(*arguments):
+                    if arguments[0] == "export":
+                        (output / "manifest.json").write_text(json.dumps([
+                            {"attachments": [{"exportedFileName": filename}]},
+                        ]), encoding="utf-8")
+                        return ""
+                    return tree
+
+                with patch.object(results, "command", side_effect=sdk), self.assertRaises(ValueError):
+                    results.export(self.bundle, output)
 
 
 if __name__ == "__main__":

@@ -62,6 +62,7 @@ env:
   # reach here (spoonjoy/spoonjoy-apple#801).
   GIT_HTTP_LOW_SPEED_LIMIT: 1000
   GIT_HTTP_LOW_SPEED_TIME: 30
+  OURO_RECORD_SIMULATOR: ${{ inputs.products-artifact != '' && '1' || '' }}
 
 jobs:
   build:
@@ -312,6 +313,7 @@ jobs:
           BEFORE: ${{ inputs.before-tests }}
         run: bash -eo pipefail -c "$BEFORE"
       - name: The app's Ouro Feel tests
+        id: feel-tests
         if: env.OURO_BROKEN_RUNNER != '1'
         # Its own limit, 20 minutes inside the job's: a job stopped at its limit uploads nothing, so poopalz run
         # 51810011367 left no log to say whether the Mac was slow or the tests went twice.
@@ -319,6 +321,7 @@ jobs:
         env:
           ONLY_TESTING: ${{ inputs.only-testing }}
           APP_NAME: ${{ inputs.name }}
+          PRODUCTS_ARTIFACT: ${{ inputs.products-artifact }}
           # xcodebuild hands the tests this as OURO_FEEL_PAGES, so a test that only saves pages can skip itself elsewhere.
           TEST_RUNNER_OURO_FEEL_PAGES: ${{ inputs.pages-only && '1' || '' }}
           OURO_KEEP_JOBS: ${{ inputs.keep-jobs }}
@@ -427,7 +430,9 @@ jobs:
           fi
           for result in "$out"/feel*.xcresult; do
             [ -e "$result" ] || continue
-            shots="$out/shots$(basename "$result" .xcresult | sed 's/^feel//')"; mkdir -p "$shots"
+            if [ -n "$PRODUCTS_ARTIFACT" ]; then continue; fi
+            shots="$out/shots$(basename "$result" .xcresult | sed 's/^feel//')"
+            mkdir -p "$shots"
             xcrun xcresulttool export attachments --path "$result" --output-path "$shots" >/dev/null 2>&1 || true
           done
           {
@@ -441,6 +446,46 @@ jobs:
             echo "::warning title=Not every page was saved::$APP_NAME on $OURO_SIM_DEVICE. The review below covers the ones that were."; status=0
           fi
           exit $status
+      - name: Keep every raw attempt's activities and attachments with reused products
+        if: always() && inputs.products-artifact != '' && steps.feel-tests.conclusion != 'skipped'
+        continue-on-error: ${{ env.OURO_BROKEN_RUNNER == '1' }}
+        run: |
+          set -euo pipefail
+          status=0; found=0
+          for result in "$RUNNER_TEMP/feel"/feel*.xcresult; do
+            [ -e "$result" ] || continue
+            found=1
+            shots="$RUNNER_TEMP/feel/shots$(basename "$result" .xcresult | sed 's/^feel//')"
+            if [ -f tooling/scripts/ci-results.py ]; then
+              python3 -I tooling/scripts/ci-results.py "$result" "$shots" || status=1
+            else
+              echo "::error::products-artifact needs a tooling-ref that includes scripts/ci-results.py."
+              status=1
+            fi
+          done
+          if [ "$found" = 0 ]; then
+            echo "::error::The native tests wrote no result bundle to export."
+            status=1
+          fi
+          exit "$status"
+      - name: Observe shutdown of every simulator this proof created
+        if: always() && inputs.products-artifact != '' && env.UDID != ''
+        run: |
+          status=0
+          if [ -f tooling/scripts/ci-simulator.py ]; then
+            python3 -I tooling/scripts/ci-simulator.py finish ouro-feel-phone || status=$?
+          else
+            echo "::error::The simulator ownership helper is missing."
+            status=1
+          fi
+          mkdir -p "$RUNNER_TEMP/feel"
+          if [ -f "$RUNNER_TEMP/ci-simulator/ouro-feel-phone.owned.json" ]; then
+            cp "$RUNNER_TEMP/ci-simulator/ouro-feel-phone.owned.json" "$RUNNER_TEMP/feel/simulator-owned.json"
+          else
+            echo "::error::This proof has no simulator creation record."
+            status=1
+          fi
+          exit "$status"
       # The last job looks for this step in GitHub's record of this one. When it ran, the tests neither passed nor failed,
       # however their step ended. It doesn't say whether the Mac or the app stopped them, which nobody may know.
       - name: The tests gave no result

@@ -69,6 +69,7 @@ jobs:
       ONLY_TESTING: ${{ inputs.only-testing }}
       BUILD_ARGUMENTS: ${{ inputs.build-arguments }}
       PRODUCTS_ARTIFACT: ${{ inputs.products-artifact }}
+      OURO_RECORD_SIMULATOR: ${{ inputs.products-artifact != '' && '1' || '' }}
       TEST_ENVIRONMENT: ${{ inputs.test-environment }}
       DUO_VARIABLE: ${{ inputs.variable }}
       JOB_MINUTES: ${{ inputs.timeout-minutes }}
@@ -183,6 +184,11 @@ jobs:
             cp "$(swift build -c release --show-bin-path)/ouro-devicehub" "$hub"
           fi
           echo "HUB=$hub" >> "$GITHUB_ENV"
+      - name: Let Device Hub settle while this proof's phone boots
+        if: inputs.products-artifact != ''
+        run: |
+          open -a "$(xcode-select -p)/../Applications/DeviceHub.app"
+          echo "HUB_OPENED=$(date +%s)" >> "$GITHUB_ENV"
       # After both builds: a new simulator's first boot takes the runner's 3 cores, and the app's build beside it took 173
       # to 310 s against 46 to 64 s alone (drift-remote#44).
       - name: An iPhone Duo starts booting
@@ -199,8 +205,13 @@ jobs:
       - name: Open Device Hub
         run: |
           set -eu
-          open -a "$(xcode-select -p)/../Applications/DeviceHub.app"
-          sleep 20
+          if [ -n "$PRODUCTS_ARTIFACT" ]; then
+            left=$((20 - $(date +%s) + HUB_OPENED))
+            if [ "$left" -gt 0 ]; then sleep "$left"; fi
+          else
+            open -a "$(xcode-select -p)/../Applications/DeviceHub.app"
+            sleep 20
+          fi
           "$HUB" dump
       - name: Start the record of how this Mac is doing
         # A Mac that stops answering GitHub loses its log and every later step (#518), so this sends its record off the Mac
@@ -301,6 +312,33 @@ jobs:
         env:
           AFTER: ${{ inputs.after }}
         run: bash -eo pipefail -c "$AFTER"
+      - name: Keep every case activity and attachment with reused products
+        if: always() && inputs.products-artifact != '' && steps.tests.conclusion != 'skipped'
+        run: |
+          if [ -f tooling/scripts/ci-results.py ]; then
+            python3 -I tooling/scripts/ci-results.py "$RUNNER_TEMP/duo-out/duo.xcresult" "$RUNNER_TEMP/duo-out/recording"
+          else
+            echo "::error::products-artifact needs a tooling-ref that includes scripts/ci-results.py."
+            exit 1
+          fi
+      - name: Observe shutdown of every simulator this proof created
+        if: always() && inputs.products-artifact != '' && env.UDID != ''
+        run: |
+          status=0
+          if [ -f tooling/scripts/ci-simulator.py ]; then
+            python3 -I tooling/scripts/ci-simulator.py finish ouro-duo-tour || status=$?
+          else
+            echo "::error::The simulator ownership helper is missing."
+            status=1
+          fi
+          mkdir -p "$RUNNER_TEMP/duo-out"
+          if [ -f "$RUNNER_TEMP/ci-simulator/ouro-duo-tour.owned.json" ]; then
+            cp "$RUNNER_TEMP/ci-simulator/ouro-duo-tour.owned.json" "$RUNNER_TEMP/duo-out/simulator-owned.json"
+          else
+            echo "::error::This proof has no simulator creation record."
+            status=1
+          fi
+          exit "$status"
       - id: upload-duo
         # A diagnostic copy of a result already decided above: a storage outage must not turn the job red.
         continue-on-error: true

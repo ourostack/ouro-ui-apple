@@ -13,7 +13,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
-      - run: python3 -I scripts/test-ci-products.py
+      - run: python3 -I scripts/test-ci-products.py && python3 -I scripts/ci-simulator.py --selftest
       - run: python3 -I scripts/check-app-workflows.py --selftest && python3 -I scripts/check-app-workflows.py
   build:
     needs: contracts
@@ -67,6 +67,31 @@ jobs:
           sh ../tooling/scripts/tested-packages.sh save "$PROJECT" "$RUNNER_TEMP/build/Build/Products/ci-packages"
           python3 -I ../tooling/scripts/ci-products.py seal "$RUNNER_TEMP/source.json" "$RUNNER_TEMP/build/Build/Products"
           tar -cf "$RUNNER_TEMP/products.tar" -C "$RUNNER_TEMP/build/Build" Products
+      - name: Keep the actual source, app SDKs and test configuration even if sealing failed
+        if: always()
+        shell: python
+        run: |
+          import json, os, pathlib, plistlib, shutil
+          temp = pathlib.Path(os.environ["RUNNER_TEMP"])
+          output = temp / "product-diagnostics"
+          output.mkdir()
+          if (temp / "source.json").is_file():
+              shutil.copyfile(temp / "source.json", output / "source.json")
+          products = temp / "build" / "Build" / "Products"
+          apps = []
+          for path in sorted(products.rglob("Info.plist")):
+              if path.parent.suffix != ".app":
+                  continue
+              info = plistlib.loads(path.read_bytes())
+              apps.append({"path": path.parent.relative_to(products).as_posix(),
+                           "platform": info.get("DTPlatformName"), "sdk": info.get("DTSDKBuild"),
+                           "xcode": info.get("DTXcodeBuild"), "bundle": info.get("CFBundleIdentifier")})
+          (output / "apps.json").write_text(json.dumps(apps, indent=2) + "\n")
+          for path in products.glob("*.xctestrun"):
+              shutil.copyfile(path, output / path.name)
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "native-products-diagnostics-${{ matrix.toolchain }}", path: "${{ runner.temp }}/product-diagnostics", compression-level: 0 }
       - uses: actions/upload-artifact@v4
         with: { name: "native-products-${{ matrix.toolchain }}", path: "${{ runner.temp }}/products.tar", compression-level: 0 }
       - uses: actions/upload-artifact@v4

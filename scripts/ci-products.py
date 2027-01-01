@@ -135,24 +135,39 @@ def check_products(products, recorded):
     prefix = "__TESTROOT__/" + recorded["configuration"] + "-iphonesimulator/"
     if not any(value.startswith(prefix) for value in strings(run)):
         raise ValueError("The test products do not use the recorded build configuration.")
-    apps = 0
-    for path in products.rglob("Info.plist"):
-        if path.parent.suffix != ".app":
-            continue
+
+    def applications(value):
+        if isinstance(value, dict):
+            # A UI test's host is Xcode's prebuilt runner, not the app compiled with this SDK.
+            target = value.get("UITargetAppPath") or value.get("TestHostPath")
+            if isinstance(target, str) and PurePosixPath(target).suffix == ".app":
+                yield target
+            for item in value.values():
+                yield from applications(item)
+        elif isinstance(value, list):
+            for item in value:
+                yield from applications(item)
+
+    apps = set(applications(run))
+    if not apps:
+        raise ValueError("The simulator test configuration names no compiled app.")
+    for target in sorted(apps):
+        if not target.startswith(prefix):
+            raise ValueError("The compiled app does not use the recorded build configuration.")
+        path = products / target.removeprefix("__TESTROOT__/") / "Info.plist"
+        path.resolve(strict=True).relative_to(products.resolve())
         with path.open("rb") as stream:
             info = plistlib.load(stream)
         if info.get("DTPlatformName") != "iphonesimulator":
-            continue
-        apps += 1
+            raise ValueError(f"{path.parent.name} is not a compiled iPhone simulator app.")
         if info.get("DTSDKBuild") != recorded["sdk_build"]:
-            raise ValueError("The compiled app's SDK differs from the recorded SDK.")
+            raise ValueError(f"{path.parent.name}: compiled SDK {info.get('DTSDKBuild')!r} differs from recorded SDK {recorded['sdk_build']!r}.")
         if info.get("DTXcodeBuild") != recorded["xcode"].splitlines()[-1].removeprefix("Build version "):
             raise ValueError("The compiled app's Xcode differs from the recorded Xcode.")
         binary = path.parent / info["CFBundleExecutable"]
+        binary.resolve(strict=True).relative_to(products.resolve())
         if recorded["architecture"] not in command("xcrun", "lipo", "-archs", str(binary)).split():
             raise ValueError("The compiled app does not contain the recorded native architecture.")
-    if not apps:
-        raise ValueError("Products contain no compiled iPhone simulator app.")
 
 
 def seal(stamp, products):

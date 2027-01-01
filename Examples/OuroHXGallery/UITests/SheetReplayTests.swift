@@ -28,7 +28,7 @@ extension ComponentClaimTests {
 
         sleep(1)
         // By the title: iOS picks a row the finger starts on when it lets go, which closes this sheet (#1030).
-        let from = sheet.staticTexts["Choose a cookbook"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        let from = title(of: sheet)
         from.press(forDuration: 0, thenDragTo: from.withOffset(CGVector(dx: 0, dy: 40)), withVelocity: 100, thenHoldForDuration: 0.5)
         sleep(1)
         XCTAssertTrue(sheet.exists, "a drag of 40 points, let go at rest, closed the sheet")
@@ -61,7 +61,8 @@ extension ComponentClaimTests {
             if let drag = way.drag {
                 XCTAssertTrue(sheet.waitForExistence(timeout: 10), "the sheet never opened, with \(way.name)")
                 sleep(1)
-                let from = try scrolling(in: sheet).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: drag.down < 0 ? 0.9 : 0.1))
+                // Let go by the title: a row under the finger would be picked, which closes the sheet too (#1030).
+                let from = way.when == "let-go" ? title(of: sheet) : try scrolling(in: sheet).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: drag.down < 0 ? 0.9 : 0.1))
                 from.press(forDuration: 0, thenDragTo: from.withOffset(CGVector(dx: 0, dy: drag.down)), withVelocity: drag.velocity, thenHoldForDuration: drag.hold)
             }
             let deadline = Date(timeIntervalSinceNow: 15)
@@ -72,6 +73,10 @@ extension ComponentClaimTests {
             XCTAssertEqual(told.gone, 1, "with \(way.name)")
             app.terminate()
         }
+    }
+
+    private func title(of sheet: XCUIElement) -> XCUICoordinate {
+        sheet.staticTexts["Choose a cookbook"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
     }
 
     private func reopen(_ app: XCUIApplication, _ sheet: XCUIElement, after reasons: [String]) throws {

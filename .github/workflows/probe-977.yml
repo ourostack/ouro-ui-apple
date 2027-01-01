@@ -1,0 +1,37 @@
+name: Probe 977
+on:
+  push:
+    branches: [probe/otp-letters-977]
+permissions:
+  contents: read
+jobs:
+  iphone:
+    runs-on: macos-26
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix: { field: [before, by-place, after] }
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - if: matrix.field == 'before'
+        run: git checkout origin/main -- Sources/OuroHX/Components/OuroOtpField.swift
+      - if: matrix.field == 'by-place'
+        run: git checkout f3967cbc39843b4249828cd07ca2192a3019b325 -- Sources/OuroHX/Components/OuroOtpField.swift
+      - run: scripts/install-xcodegen.sh
+      - name: Build
+        run: |
+          set -o pipefail
+          (cd Examples/OuroHXGallery && xcodegen generate)
+          xcodebuild build-for-testing -project Examples/OuroHXGallery/OuroHXGallery.xcodeproj -scheme OuroHXGallery \
+            -destination 'generic/platform=iOS Simulator' ARCHS="$(uname -m)" -derivedDataPath .build/g CODE_SIGNING_ALLOWED=NO 2>&1 | grep -E "error:|BUILD" | head -40
+      - name: Probe
+        run: |
+          udid="$(xcrun simctl create probe 'iPhone 17' || xcrun simctl create probe 'iPhone 16')"
+          xcrun simctl boot "$udid"; xcrun simctl bootstatus "$udid"
+          xcodebuild test-without-building -xctestrun .build/g/Build/Products/*.xctestrun -destination "id=$udid" \
+            -only-testing:OuroHXGalleryUITests/OtpFieldTests -resultBundlePath .build/r.xcresult > p.log 2>&1 || true
+          grep -E "error:|Executed|passed|failed" p.log
+          xcrun xcresulttool export attachments --path .build/r.xcresult --output-path .build/pictures || true
+      - uses: actions/upload-artifact@v4
+        with: { name: "pictures-${{ matrix.field }}", path: .build/pictures }

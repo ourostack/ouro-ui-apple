@@ -7,7 +7,7 @@ import Testing
 
 /// `Screen.Button` and `Screen.Item` on a real screen, pressed as a person presses them.
 extension ReplayKitTests {
-    @MainActor private final class App {
+    @MainActor final class App {
         var heard: [String] = []
         var problems: [ComposedTreeProblem] = []
         /// The app is busy answering until this is true.
@@ -25,7 +25,7 @@ extension ReplayKitTests {
     }
 
     /// Shows a screen whose app answers every event with `next`.
-    private func show(_ first: ComposedNode, then next: ComposedNode) async throws -> (App, ReplayWindow) {
+    func show(_ first: ComposedNode, then next: ComposedNode, margin: CGFloat = 20) async throws -> (App, ReplayWindow) {
         try await ReplayWindow.runEvents()
         let app = App(), size = CGSize(width: 480, height: 360)
         let view = OuroScreen(first) { event in
@@ -33,11 +33,11 @@ extension ReplayKitTests {
             while !app.answers { try await Task.sleep(for: .milliseconds(20)) }
             return next
         } onProblems: { app.problems += $0 }
-        return (app, ReplayWindow(view.padding(20).frame(width: size.width, height: size.height).ouroTheme(.pearl), size: size))
+        return (app, ReplayWindow(view.padding(margin).frame(width: size.width, height: size.height).ouroTheme(.pearl), size: size))
     }
 
     /// The button once it has been in one place for a quarter of a second.
-    private func atRest(_ name: String, in window: ReplayWindow) async throws -> ReplayWindow.Node {
+    func atRest(_ name: String, in window: ReplayWindow) async throws -> ReplayWindow.Node {
         var last = CGRect.null, still = 0
         for _ in 0..<160 {
             let node = window.nodes.first { $0.role == "AXButton" && $0.name == name }
@@ -49,12 +49,12 @@ extension ReplayKitTests {
         throw ReplayError("no button \(name) in the accessibility tree")
     }
 
-    private func click(_ name: String, in window: ReplayWindow) async throws {
+    func click(_ name: String, in window: ReplayWindow) async throws {
         let frame = try await atRest(name, in: window).frame
         window.click(at: CGPoint(x: frame.midX, y: frame.midY))
     }
 
-    private func until(_ words: String, _ done: () -> Bool) async throws {
+    func until(_ words: String, _ done: () -> Bool) async throws {
         for _ in 0..<160 where !done() { try await Task.sleep(for: .milliseconds(50)) }
         guard done() else { throw ReplayError(words) }
     }
@@ -152,7 +152,7 @@ extension ReplayKitTests {
 
     /// Something that says these words first, once it has been in one place for a quarter of a second. A row nobody presses
     /// says its description after its title.
-    private func words(_ words: String, in window: ReplayWindow) async throws -> CGRect {
+    func words(_ words: String, in window: ReplayWindow) async throws -> CGRect {
         var last = CGRect.null, still = 0
         for _ in 0..<160 {
             let frame = window.nodes.last { $0.name.hasPrefix(words) || ($0.value as? String)?.hasPrefix(words) == true }?.frame ?? .null

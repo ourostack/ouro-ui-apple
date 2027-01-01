@@ -60,6 +60,24 @@ extension OuroScreenCatalog {
                     fail("\(at)/props/\(key)", "\(name) needs \(key) or an @label: a screen reader speaks it.")
                 }
             }
+            // A child is in one place: a slot that names it, or the part's content.
+            var placed = Set<[UInt8]>()
+            for slot in part?.slots ?? [] {
+                let given = props[slot], there = "\(at)/props/\(slot)"
+                // The check above has said so when one isn't text.
+                for id in (given?.array ?? [given].compactMap(\.self)).compactMap(\.string) {
+                    let child = children.first { $0["id"]?.string.map(bytes) == bytes(id) }, name = A2UIJSON.string(id).serialized
+                    if child == nil {
+                        fail(there, "\(slot) names \(name), which isn't one of its children. Fix: put it in children, or leave it out here.")
+                    } else if placed.contains(bytes(id)) {
+                        fail(there, "\(slot) names \(name), which already has a place. Fix: name each child once.")
+                    }
+                    placed.insert(bytes(id))
+                    if part?.showsOnly.contains(slot) == true, let used = child.flatMap(firstUsable) {
+                        fail(there, "\(slot) only shows things, and \(A2UIJSON.string(used).serialized) is something a person uses. Fix: put it in another place.")
+                    }
+                }
+            }
             // An event names one of these, so each is there once, as a child's id is.
             for field in part?.events.flatMap(\.fields) ?? [] {
                 guard let key = field.names, key != "children", let list = props[key]?.array else { continue }
@@ -72,6 +90,13 @@ extension OuroScreenCatalog {
         }
         visit(tree, "")
         return problems
+    }
+
+    /// The id of the first node from here down that has events, or nil. Core's `firstUsable`.
+    private func firstUsable(_ node: A2UIJSON) -> String? {
+        guard let id = node["id"]?.string, let name = node["component"]?.string, node["props"]?.object != nil, let children = node["children"]?.array else { return nil }
+        if part(name)?.events.isEmpty == false { return id }
+        return children.lazy.compactMap(firstUsable).first
     }
 }
 
@@ -110,6 +135,7 @@ extension OuroScreenCatalog {
         if !part.isTyping(event) {
             if node.props["disabled"] == .bool(true) { return no("/id", "\(quoted(id)) is disabled.") }
             if node.component == "Screen.Button", node.props["busy"] == .bool(true) { return no("/id", "\(quoted(id)) is busy.") }
+            if node.component == "Screen.Item", node.props["pressable"] != .bool(true) { return no("/id", "\(quoted(id)) isn't pressable.") }
             if let cover = topCover(tree), !path.contains(where: { bytes($0.id) == bytes(cover.id) }) { return no("/id", "\(quoted(id)) is behind \(quoted(cover.id)).") }
             let before = drawn.path(to: id)
             guard let last = before.last, bytes(last.component) == bytes(node.component) else { return no("/id", "\(quoted(id)) wasn't on the screen the person acted on.") }

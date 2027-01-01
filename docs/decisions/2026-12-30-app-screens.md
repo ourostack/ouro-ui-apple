@@ -14,6 +14,7 @@ Core decided that [an app's own screens use the composed tree, with their own co
 4. **A part of yours that nothing draws is a problem, not a gap on the screen.** `OuroScreen` tells `onProblems` and keeps the last good tree. `OuroAppParts` stops a debug build, because by then the host has already accepted the tree. A release draws nothing there.
 5. **Focus is put back after a redraw.** SwiftUI makes a new view when a part moves to another parent, and focus goes with the old one. The screen remembers which id had the keyboard's focus or VoiceOver's, and gives it back. An app's own part loses its `@State` in such a move, so the tree must hold what has to last.
 6. **`Screen.Button` is `OuroButton`,** with nothing of its own but where the press goes and how it arrived.
+7. **`Screen.Item` is `OuroItem`, and what only shows something in a pressable row gives its tap to the row.** The row's press area is behind its content, so a badge, words or a card there let a tap through, and a button keeps its own. A gesture around the row would also fire on a `Menu` in it. Only the app knows whether a part of its own takes a tap, so one that doesn't says `.allowsHitTesting(false)`.
 
 **Left out:** `Screen.AgentCard` and the other parts, which come one at a time from core's specs.
 
@@ -21,7 +22,7 @@ Core decided that [an app's own screens use the composed tree, with their own co
 
 - `ScreenCaseTests` runs each of core's cases and compares the problems' paths and words.
 - `ScreenRunTests` covers what a list of cases can't: events that wait, trees published meanwhile, an answer that can't be drawn.
-- `ScreenButtonReplayTests` presses the real button in a Mac window by click, Space and assistive press. It also taps twice on a button the first tap turns off, and on "Delete 3 photos" just before it says five.
+- `ScreenButtonReplayTests` presses the real button in a Mac window by click, Space and assistive press. It also taps twice on a button the first tap turns off, and on "Delete 3 photos" just before it says five. The rows of `item.spec.json` are tabbed through and clicked the same way.
 - The gallery's `screen` page goes through the accessibility audit in light, dark and the largest text.
 
 ## Prior art

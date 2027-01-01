@@ -1,0 +1,141 @@
+name: Compiled products proof
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  contracts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - run: python3 -I scripts/test-ci-products.py
+      - run: python3 -I scripts/check-app-workflows.py --selftest && python3 -I scripts/check-app-workflows.py
+  build:
+    needs: contracts
+    strategy:
+      fail-fast: false
+      matrix:
+        toolchain: [duo, feel]
+    runs-on: xcode-27
+    timeout-minutes: 40
+    env:
+      PROJECT: app/Housesitter.xcodeproj
+      SCHEME: Housesitter
+      CONFIGURATION: Debug
+      TOOLCHAIN: ${{ matrix.toolchain }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: tooling, persist-credentials: false }
+      - uses: actions/checkout@v4
+        with:
+          repository: ourostack/housesitter
+          ref: 46ce1f33241f91dd16f32204497e43eb963a3c7a
+          path: app
+          persist-credentials: false
+      - name: The consumer's Xcode
+        run: |
+          if [ "$TOOLCHAIN" = feel ]; then
+            sh tooling/scripts/select-xcode.sh 26.0
+          else
+            for app in /Applications/Xcode_*.app; do
+              v="$(defaults read "$app/Contents/Info" CFBundleShortVersionString 2>/dev/null || true)"
+              if [ "$v" = 27.1 ] || [ "$v" = 27.1.0 ]; then
+                echo "DEVELOPER_DIR=$app/Contents/Developer" >> "$GITHUB_ENV"
+                exit 0
+              fi
+            done
+            echo "::error::The Duo proof needs Xcode 27.1."
+            exit 1
+          fi
+      - run: sh tooling/scripts/install-xcodegen.sh
+      - name: Prepare the original synthetic app
+        working-directory: app/app
+        run: xcodegen -q
+      - name: Record, compile and seal this source once
+        working-directory: app
+        run: |
+          set -euo pipefail
+          python3 -I ../tooling/scripts/ci-products.py record "$RUNNER_TEMP/source.json"
+          xcodebuild build-for-testing -project "$PROJECT" -scheme "$SCHEME" -configuration "$CONFIGURATION" \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/build" CODE_SIGNING_ALLOWED=NO \
+            > "$RUNNER_TEMP/build.log" 2>&1 || { tail -60 "$RUNNER_TEMP/build.log"; exit 1; }
+          sh ../tooling/scripts/tested-packages.sh save "$PROJECT" "$RUNNER_TEMP/build/Build/Products/ci-packages"
+          python3 -I ../tooling/scripts/ci-products.py seal "$RUNNER_TEMP/source.json" "$RUNNER_TEMP/build/Build/Products"
+          tar -cf "$RUNNER_TEMP/products.tar" -C "$RUNNER_TEMP/build/Build" Products
+      - uses: actions/upload-artifact@v4
+        with: { name: "native-products-${{ matrix.toolchain }}", path: "${{ runner.temp }}/products.tar", compression-level: 0 }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "native-products-build-${{ matrix.toolchain }}", path: "${{ runner.temp }}/build.log", compression-level: 0 }
+  duo:
+    needs: build
+    if: ${{ !cancelled() && needs.build.result != 'skipped' }}
+    uses: ./.github/workflows/duo-tour.yml
+    with:
+      name: Housesitter products
+      app-repo: ourostack/housesitter
+      app-ref: 46ce1f33241f91dd16f32204497e43eb963a3c7a
+      tooling-ref: ${{ github.sha }}
+      project: app/Housesitter.xcodeproj
+      scheme: Housesitter
+      only-testing: HousesitterUITests/DuoTests
+      products-artifact: native-products-duo
+      prepare: |
+        nohup python3 scripts/page-sample.py 4173 > /dev/null 2>&1 &
+        cd app && xcodegen -q
+  feel:
+    needs: build
+    if: ${{ !cancelled() && needs.build.result != 'skipped' }}
+    permissions: { contents: read, issues: write }
+    uses: ./.github/workflows/feel-phones.yml
+    with:
+      name: Housesitter products
+      app-repo: ourostack/housesitter
+      app-ref: 46ce1f33241f91dd16f32204497e43eb963a3c7a
+      tooling-ref: ${{ github.sha }}
+      project: app/Housesitter.xcodeproj
+      scheme: Housesitter
+      only-testing: HousesitterUITests/FeelTests/testEveryScreen HousesitterUITests/FeelTests/testTheClockOnTheHouse HousesitterUITests/FeelTests/testUsesALongChat HousesitterUITests/FeelTests/testNothingOpensUnasked HousesitterUITests/FeelTests/testTappingANotification
+      phones: '["iPhone Duo"]'
+      runner: xcode-27
+      products-artifact: native-products-feel
+      prepare: cd app && xcodegen -q
+      before-tests: nohup python3 scripts/page-sample.py 4173 > /dev/null 2>&1 &
+  # These two jobs must fail at the identity check, before any unpack, build or simulator start.
+  # The manual run deliberately has a failure conclusion; its matching cases and rejection artifacts are its proof.
+  duo-mismatch:
+    needs: build
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
+    uses: ./.github/workflows/duo-tour.yml
+    with:
+      name: Housesitter expected mismatch
+      app-repo: ourostack/housesitter
+      app-ref: 46ce1f33241f91dd16f32204497e43eb963a3c7a
+      tooling-ref: ${{ github.sha }}
+      project: app/Housesitter.xcodeproj
+      scheme: Housesitter-mismatched
+      only-testing: HousesitterUITests/DuoTests
+      products-artifact: native-products-duo
+      prepare: cd app && xcodegen -q
+  feel-mismatch:
+    needs: build
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
+    permissions: { contents: read, issues: write }
+    uses: ./.github/workflows/feel-phones.yml
+    with:
+      name: Housesitter expected mismatch
+      app-repo: ourostack/housesitter
+      app-ref: 46ce1f33241f91dd16f32204497e43eb963a3c7a
+      tooling-ref: ${{ github.sha }}
+      project: app/Housesitter.xcodeproj
+      scheme: Housesitter-mismatched
+      only-testing: HousesitterUITests/FeelTests/testEveryScreen
+      phones: '["iPhone Duo"]'
+      runner: xcode-27
+      products-artifact: native-products-feel
+      prepare: cd app && xcodegen -q

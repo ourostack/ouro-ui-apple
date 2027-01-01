@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       only:
-        description: "Run only these parts, space-separated: swift api readme gallery gallery-iPhone gallery-iPad motion duo feel phones xray feel-phones, or one shard, such as gallery-2-iPhone, feel-3 or feel-ipad. A part you name always tests. Empty: the package's checks and the suites your change touches, without the iPad and the others main tests after the merge. everything: every part a run by hand can run, except suites whose inputs passed in the last 24 hours"
+        description: "Run only these parts, space-separated: swift api readme gallery gallery-iPhone gallery-iPad motion duo feel phones xray feel-phones products, or one shard, such as gallery-2-iPhone, feel-3 or feel-ipad. products proves compiled-product reuse through both app workflows. A part you name always tests. Empty: the package's checks and the suites your change touches, without the iPad and the others main tests after the merge. everything: every part a run by hand can run, except suites whose inputs passed in the last 24 hours"
         required: false
         default: ""
       keep:
@@ -74,6 +74,8 @@ jobs:
       readme: ${{ steps.diff.outputs.readme }}
       phones: ${{ steps.diff.outputs.phones }}
       ships: ${{ steps.ships.outputs.ships }}
+      products-only: ${{ steps.proof.outputs.products-only }}
+      products: ${{ steps.proof.outputs.products }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -138,8 +140,18 @@ jobs:
       # An app can call feel-phones.yml and the others at main with the scripts of the version it is on (#616). Needs the tags (fetch-depth: 0).
       - name: The workflows apps call still work with the newest release's scripts
         run: python3 -I scripts/check-app-workflows.py --selftest && python3 -I scripts/check-app-workflows.py
+      - name: Compiled products cannot hide a different source or toolchain
+        run: python3 -I scripts/test-ci-products.py
+
+  products-proof:
+    needs: paths
+    if: github.event_name == 'workflow_dispatch' && needs.paths.outputs.products == 'true'
+    permissions: { contents: read, issues: write }
+    uses: ./.github/workflows/products-proof.yml
 
   lockfiles:
+    needs: paths
+    if: needs.paths.outputs.products-only != 'true'
     uses: ourostack/.github/.github/workflows/lockfiles-reusable.yml@main
     with:
       install: |
@@ -148,9 +160,9 @@ jobs:
 
   provenance:
     name: Core provenance
-    needs: lockfiles
+    needs: [paths, lockfiles]
     # A skipped check counts as passed, so this one runs whatever the lockfile check says, and fails with it.
-    if: always()
+    if: always() && needs.paths.outputs.products-only != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

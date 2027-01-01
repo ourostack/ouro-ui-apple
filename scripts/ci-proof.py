@@ -216,13 +216,13 @@ def named(only):
         shard = re.fullmatch(r"(?:gallery-([1-4])-(iPhone|iPad)|feel-([1-3]|ipad))", word)
         if word == "gallery":
             parts.update({suite: SHARDS[suite] for suite in ("gallery-iPhone", "gallery-iPad")})
-        elif word in SUITES or word in PACKAGE:
+        elif word in SUITES or word in PACKAGE or word == "products":
             parts[word] = SHARDS.get(word, [])
         elif shard:
             suite, number = (f"gallery-{shard[2]}", shard[1]) if shard[1] else ("feel", shard[3])
             parts[suite] = sorted({*parts.get(suite, []), number})
         else:
-            raise SystemExit(f"There is no part \"{word}\". Name any of: everything, {', '.join(PACKAGE)}, gallery, {', '.join(SUITES)}, "
+            raise SystemExit(f"There is no part \"{word}\". Name any of: everything, products, {', '.join(PACKAGE)}, gallery, {', '.join(SUITES)}, "
                              "or one shard, such as gallery-2-iPhone, feel-3 or feel-ipad.")
     return parts or None
 
@@ -280,6 +280,8 @@ def outputs(planned, keys, only="", event="", core=()):
     lines = [f"gallery={json.dumps(bool(gallery))}", f"gallery-shards={json.dumps(gallery)}", f"feel={json.dumps(bool(feel))}", f"feel-shards={json.dumps(feel)}"]
     lines += [f"{suite}={json.dumps(bool(planned[suite][0]))}" for suite in ("motion", "duo", "phones", "xray", "feel-phones")]
     parts = named(only)
+    lines += [f"products-only={json.dumps(parts == {'products': []})}"]
+    lines += [f"products={json.dumps(parts is not None and 'products' in parts)}"]
     # On a pull request the package's tests run only when core's journeys or claims changed, which they read.
     lines += [f"{part}={json.dumps(bool(core) if part == 'swift' and event == 'pull_request' else parts is None or part in parts)}" for part in PACKAGE]
     # Only a suite that runs whole can leave a proof.
@@ -413,6 +415,12 @@ def selftest():
     assert one["gallery-shards"] == '[{"shard": "2", "device": "iPhone"}]' and one["feel-shards"] == '[{"shard": "ipad"}]'
     assert one["keys"] == "{}", "part of a suite proves nothing"
     assert [one[part] for part in PACKAGE] == ["false"] * 3
+    product = lines("workflow_dispatch", "", keys, keys, none, "products")
+    assert product["products-only"] == "true" and product["keys"] == "{}" and [product[part] for part in PACKAGE] == ["false"] * 3
+    assert lines("workflow_dispatch", "", keys, keys, none, " products  ")["products-only"] == "true"
+    assert lines("workflow_dispatch", "", keys, keys, none, "\tproducts\t")["products"] == "true"
+    assert lines("workflow_dispatch", "", keys, keys, none, "products swift")["products-only"] == "false"
+    assert not runs("workflow_dispatch", "", keys, keys, none, "products"), "product reuse must not start unrelated Mac suites"
     push = lines("push", "", keys, {}, lambda name: None if "iPad" in name else "link")
     assert len(json.loads(push["gallery-shards"])) == 4 and json.loads(push["keys"]) == {"gallery-iPad": "k"} and push["swift"] == "true"
     # The shards here are the ones scripts/ui-shards.py splits the tests into.

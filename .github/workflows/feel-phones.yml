@@ -30,6 +30,7 @@ on:
       only-testing: { description: "The tests to run, separated by spaces or new lines: Target, Target/Class or Target/Class/test.", type: string, required: true }
       prepare: { description: "Shell, run in the app's checkout before the build: generate the project (xcodegen is there when the app has a project.yml), install what the build needs.", type: string, default: "" }
       build-arguments: { description: "More arguments for xcodebuild build-for-testing, one to a line.", type: string, default: "" }
+      products-artifact: { description: "This run's products.tar, recorded before compilation and sealed with scripts/ci-products.py. Source, generated project, Debug configuration, arguments, newest Xcode, SDK and architecture must match; a mismatch fails without rebuilding. Empty keeps the usual build.", type: string, default: "" }
       # Each entry is one phone; names after | are tried when the runner's image lacks the first (the free image has no
       # iPhone 18 until it ships Xcode 27, so the 17 Pro Max stands in).
       phones: { description: "JSON list of the phones, each a simulator's name or several to try in order, separated by |.", type: string, default: '["iPhone 18 Pro Max|iPhone 17 Pro Max", "iPhone Air", "iPhone 17", "iPhone 17e|iPhone 16e", "iPhone 13 mini", "iPhone SE (3rd generation)"]' }
@@ -67,7 +68,7 @@ jobs:
     permissions: { contents: read }
     name: Build ${{ inputs.name }} for the phones
     continue-on-error: ${{ inputs.pages-only }}
-    if: fromJSON(inputs.phones)[1] != null
+    if: fromJSON(inputs.phones)[1] != null && inputs.products-artifact == ''
     runs-on: ${{ inputs.runner || (github.ref == 'refs/heads/main' || github.event_name == 'merge_group') && 'macos-26' || 'macos-latest' }}
     timeout-minutes: 40
     env:
@@ -93,22 +94,22 @@ jobs:
         run: sh tooling/scripts/select-xcode.sh 26.0
       - &app
         uses: actions/checkout@v4
-        if: env.BUILD_HERE == '1' || inputs.before-tests != ''
+        if: env.BUILD_HERE == '1' || inputs.before-tests != '' || inputs.products-artifact != ''
         with: { repository: "${{ inputs.app-repo || github.repository }}", ref: "${{ inputs.app-ref }}", path: app, persist-credentials: false }
       # Before the build, so a page that can freeze is named in seconds. The app's own release may lack the script.
       - &pushes
         name: Pushed pages that can freeze as they open
-        if: env.BUILD_HERE == '1' && !inputs.pages-only
+        if: (env.BUILD_HERE == '1' || inputs.products-artifact != '') && !inputs.pages-only
         run: if [ -f tooling/scripts/pushed-pages.py ]; then python3 -I tooling/scripts/pushed-pages.py app; fi
       # From its own release, not Homebrew, whose sandbox check fails on some runners (#318).
       - &xcodegen
         name: XcodeGen, for a project made from project.yml
-        if: env.BUILD_HERE == '1' && hashFiles('app/**/project.yml') != ''
+        if: (env.BUILD_HERE == '1' || inputs.products-artifact != '') && hashFiles('app/**/project.yml') != ''
         working-directory: tooling
         run: scripts/install-xcodegen.sh
       - &prepare
         name: Prepare the app
-        if: env.BUILD_HERE == '1' && inputs.prepare != ''
+        if: (env.BUILD_HERE == '1' || inputs.products-artifact != '') && inputs.prepare != ''
         working-directory: app
         env:
           PREPARE: ${{ inputs.prepare }}
@@ -139,12 +140,12 @@ jobs:
           echo "PRODUCTS=$RUNNER_TEMP/build/Build/Products" >> "$GITHUB_ENV"
       - &shapes
         name: Shapes no test checks
-        if: env.BUILD_HERE == '1'
+        if: env.BUILD_HERE == '1' || inputs.products-artifact != ''
         continue-on-error: true
         run: python3 -I tooling/scripts/feel-shapes.py app >> "$GITHUB_STEP_SUMMARY"
       - &notifications
         name: Notifications no test taps
-        if: env.BUILD_HERE == '1'
+        if: env.BUILD_HERE == '1' || inputs.products-artifact != ''
         continue-on-error: true
         run: if [ -f tooling/scripts/feel-notifications.py ]; then python3 -I tooling/scripts/feel-notifications.py app >> "$GITHUB_STEP_SUMMARY"; fi
       # For the job that publishes this build's commit (.github/actions/tested-packages), so TestFlight gets these versions.
@@ -174,7 +175,7 @@ jobs:
     # apple-distribution-kit reads this name before it sends an iPhone build: a run for another commit must say which.
     name: ${{ inputs.name }} ${{ inputs.pages-only && 'from' || 'on' }} ${{ matrix.phone }}${{ inputs.app-ref && format(' at {0}', inputs.app-ref) || '' }}
     needs: build
-    if: ${{ !cancelled() && (needs.build.result == 'success' || fromJSON(inputs.phones)[1] == null) }}
+    if: ${{ !cancelled() && (needs.build.result == 'success' || fromJSON(inputs.phones)[1] == null || inputs.products-artifact != '') }}
     runs-on: ${{ inputs.runner || (github.ref == 'refs/heads/main' || github.event_name == 'merge_group') && 'macos-26' || 'macos-latest' }}
     timeout-minutes: &phone-minutes ${{ fromJSON(inputs.phones)[1] == null && 100 || 60 }}
     continue-on-error: ${{ inputs.pages-only }}
@@ -185,7 +186,7 @@ jobs:
         phone: ${{ fromJSON(inputs.phones) }}
     env:
       OURO_SIM_DEVICE: ${{ matrix.phone }}
-      BUILD_HERE: &build-here "${{ fromJSON(inputs.phones)[1] == null && '1' || '' }}"
+      BUILD_HERE: &build-here "${{ fromJSON(inputs.phones)[1] == null && inputs.products-artifact == '' && '1' || '' }}"
       PAGES_ONLY: &pages-only "${{ inputs.pages-only && '1' || '' }}"
     # A runner whose simulator service is broken (#74), or stops answering the tests twice, ends its phone's job with no
     # failure (scripts/ci-broken-runner.sh). The job leaves its phone's name in an artifact, and phone-again runs that
@@ -206,6 +207,7 @@ jobs:
       - *versions
       - *packages
       - name: A simulator of this phone, booting while the build downloads
+        if: inputs.products-artifact == ''
         working-directory: tooling
         env:
           BREAK: ${{ inputs.break-phone }}
@@ -223,7 +225,7 @@ jobs:
         if: env.OURO_BROKEN_RUNNER != '1' && env.BUILD_HERE != '1'
         continue-on-error: true
         uses: actions/download-artifact@v4
-        with: { name: "feel-products-${{ inputs.name }}", path: "${{ runner.temp }}/products" }
+        with: { name: "${{ inputs.products-artifact || format('feel-products-{0}', inputs.name) }}", path: "${{ runner.temp }}/products" }
       - name: The build is whole
         id: whole
         if: env.OURO_BROKEN_RUNNER != '1' && env.BUILD_HERE != '1'
@@ -233,10 +235,53 @@ jobs:
         if: steps.whole.outcome == 'failure'
         continue-on-error: true
         uses: actions/download-artifact@v4
-        with: { name: "feel-products-${{ inputs.name }}", path: "${{ runner.temp }}/products" }
+        with: { name: "${{ inputs.products-artifact || format('feel-products-{0}', inputs.name) }}", path: "${{ runner.temp }}/products" }
       - if: steps.whole.outcome == 'failure'
         working-directory: tooling
-        run: tar -tf "$RUNNER_TEMP/products/products.tar" > /dev/null || sh scripts/ci-broken-runner.sh "The build could not be downloaded whole, twice"
+        env:
+          PRODUCTS_ARTIFACT: ${{ inputs.products-artifact }}
+        run: |
+          if ! tar -tf "$RUNNER_TEMP/products/products.tar" > /dev/null; then
+            if [ -n "$PRODUCTS_ARTIFACT" ]; then
+              echo "::error::products-artifact could not be downloaded whole, twice; upload this revision's sealed products.tar."
+              exit 1
+            fi
+            sh scripts/ci-broken-runner.sh "The build could not be downloaded whole, twice"
+          fi
+      - name: Verify this revision's compiled tests
+        if: env.OURO_BROKEN_RUNNER != '1' && inputs.products-artifact != ''
+        working-directory: app
+        env:
+          PROJECT: ${{ inputs.project }}
+          WORKSPACE: ${{ inputs.workspace }}
+          SCHEME: ${{ inputs.scheme }}
+          BUILD_ARGUMENTS: ${{ inputs.build-arguments }}
+        run: |
+          set -euo pipefail
+          if [ -f ../tooling/scripts/ci-products.py ]; then
+            python3 -I ../tooling/scripts/ci-products.py check "$RUNNER_TEMP/products/products.tar" 2>&1 | tee -a "$RUNNER_TEMP/products-identity.txt" "$GITHUB_STEP_SUMMARY"
+          else
+            echo "::error::products-artifact needs a tooling-ref that includes scripts/ci-products.py."
+            exit 1
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always() && inputs.products-artifact != ''
+        with:
+          name: feel-products-identity-${{ inputs.name }}-${{ matrix.phone }}
+          path: ${{ runner.temp }}/products-identity.txt
+          compression-level: 0
+      - name: A simulator of this phone, after the compiled tests are verified
+        if: inputs.products-artifact != ''
+        working-directory: tooling
+        env:
+          BREAK: ${{ inputs.break-phone }}
+          OURO_KEEP_JOBS: ${{ inputs.keep-jobs }}
+        run: |
+          if [ "${OURO_REQUEUED:-0}" != 1 ] && [ -n "$BREAK" ] && [ "$BREAK" = "$OURO_SIM_DEVICE" ]; then
+            sh scripts/ci-broken-runner.sh "The caller asked to treat this runner as broken"
+          else
+            python3 -I scripts/ci-simulator.py start ouro-feel-phone --no-first-boot-jobs || sh scripts/ci-broken-runner.sh "The simulator could not be created"
+          fi
       - name: The simulator finished booting
         if: env.OURO_BROKEN_RUNNER != '1'
         timeout-minutes: 24
@@ -247,6 +292,19 @@ jobs:
       - name: Unpack the build
         if: env.OURO_BROKEN_RUNNER != '1' && env.BUILD_HERE != '1'
         run: tar -xf "$RUNNER_TEMP/products/products.tar" -C "$RUNNER_TEMP" && echo "PRODUCTS=$RUNNER_TEMP/Products" >> "$GITHUB_ENV"
+      - name: The package versions in these compiled tests
+        if: env.OURO_BROKEN_RUNNER != '1' && inputs.products-artifact != ''
+        env:
+          PROJECT: ${{ inputs.workspace || inputs.project }}
+        run: |
+          set -euo pipefail
+          sh tooling/scripts/tested-packages.sh use "app/$PROJECT" "$PRODUCTS/ci-packages"
+          sh tooling/scripts/tested-packages.sh save "app/$PROJECT" "$RUNNER_TEMP/packages" > "$RUNNER_TEMP/versions.txt"
+          cat "$RUNNER_TEMP/versions.txt"
+          { echo '```'; cat "$RUNNER_TEMP/versions.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: env.OURO_BROKEN_RUNNER != '1' && inputs.products-artifact != ''
+        with: { name: "feel-packages-${{ inputs.name }}", path: "${{ runner.temp }}/packages", retention-days: 7, overwrite: true }
       - name: What the app's screens need
         if: env.OURO_BROKEN_RUNNER != '1' && inputs.before-tests != ''
         working-directory: app

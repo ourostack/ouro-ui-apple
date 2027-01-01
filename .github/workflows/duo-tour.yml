@@ -37,6 +37,7 @@ on:
       configuration: { description: "Build configuration.", type: string, default: "Debug" }
       prepare: { description: "Shell, run in the app's checkout before the build: generate the project (xcodegen is there when the app has a project.yml), install what the build needs.", type: string, default: "" }
       build-arguments: { description: "More arguments for xcodebuild build-for-testing, one to a line, such as a build setting (NAME=value, spaces allowed).", type: string, default: "" }
+      products-artifact: { description: "This run's products.tar, recorded before compilation and sealed with scripts/ci-products.py. Source, generated project, configuration, arguments, Xcode, SDK and architecture must match this job; a mismatch fails without rebuilding. Empty builds here.", type: string, default: "" }
       test-environment: { description: "Lines of NAME=value the tests read, without the TEST_RUNNER_ prefix, which this adds. Nothing secret: a caller's secrets do not reach here.", type: string, default: "" }
       after: { description: "Shell, run in the app's checkout after the tests whether they passed or not, with UDID (the Duo), HUB (ouro-devicehub) and DUO_DIR (the request folder, with shots/) set: take the store's pictures, or check what the tests left.", type: string, default: "" }
       keep-jobs: { description: "Jobs of a new iPhone the app needs, one launchd name to a line, such as com.apple.chronod for its widgets. The rest are removed, and the push daemon with them: see FIRST_BOOT_JOBS in scripts/ci-simulator.py.", type: string, default: "" }
@@ -67,6 +68,7 @@ jobs:
       CONFIGURATION: ${{ inputs.configuration }}
       ONLY_TESTING: ${{ inputs.only-testing }}
       BUILD_ARGUMENTS: ${{ inputs.build-arguments }}
+      PRODUCTS_ARTIFACT: ${{ inputs.products-artifact }}
       TEST_ENVIRONMENT: ${{ inputs.test-environment }}
       DUO_VARIABLE: ${{ inputs.variable }}
       JOB_MINUTES: ${{ inputs.timeout-minutes }}
@@ -123,6 +125,7 @@ jobs:
           PREPARE: ${{ inputs.prepare }}
         run: bash -eo pipefail -c "$PREPARE"
       - name: Build the app's tests
+        if: inputs.products-artifact == ''
         working-directory: app
         run: |
           set -eo pipefail
@@ -136,6 +139,32 @@ jobs:
             -destination 'generic/platform=iOS Simulator' -derivedDataPath "$DERIVED" CODE_SIGNING_ALLOWED=NO \
             "$@" > "$RUNNER_TEMP/duo-out/build.log" 2>&1 || { tail -60 "$RUNNER_TEMP/duo-out/build.log"; exit 1; }
           tail -5 "$RUNNER_TEMP/duo-out/build.log"
+      - name: The compiled tests
+        if: inputs.products-artifact != ''
+        uses: actions/download-artifact@v4
+        with: { name: "${{ inputs.products-artifact }}", path: "${{ runner.temp }}/duo-products" }
+      - name: Verify and unpack this revision's compiled tests
+        if: inputs.products-artifact != ''
+        working-directory: app
+        run: |
+          set -euo pipefail
+          if [ -f ../tooling/scripts/ci-products.py ]; then
+            python3 -I ../tooling/scripts/ci-products.py check "$RUNNER_TEMP/duo-products/products.tar" 2>&1 | tee -a "$RUNNER_TEMP/products-identity.txt" "$GITHUB_STEP_SUMMARY"
+          else
+            echo "::error::products-artifact needs a tooling-ref that includes scripts/ci-products.py."
+            exit 1
+          fi
+          mkdir -p "$DERIVED/Build"
+          tar -xf "$RUNNER_TEMP/duo-products/products.tar" -C "$DERIVED/Build"
+          run=$(find "$DERIVED/Build/Products" -maxdepth 1 -name '*.xctestrun')
+          test -n "$run"
+          echo "REUSED_XCTESTRUN=$run" >> "$GITHUB_ENV"
+      - uses: actions/upload-artifact@v4
+        if: always() && inputs.products-artifact != ''
+        with:
+          name: duo-products-identity-${{ inputs.name }}
+          path: ${{ runner.temp }}/products-identity.txt
+          compression-level: 0
       # Building it takes over a minute of every job and its source seldom changes, so the last job's is used while it is the same.
       - name: The ouro-devicehub an earlier job built
         continue-on-error: true
@@ -209,12 +238,17 @@ jobs:
           EOF
           set --
           for selector in $ONLY_TESTING; do set -- "$@" "-only-testing:$selector"; done
+          if [ -n "${REUSED_XCTESTRUN:-}" ]; then
+            set -- -xctestrun "$REUSED_XCTESTRUN" "$@"
+          else
+            set -- "$CONTAINER" "$CONTAINER_PATH" -scheme "$SCHEME" -configuration "$CONFIGURATION" "$@"
+          fi
           # Stopped 8 minutes before the job's own limit, or after 10 quiet minutes: a job stopped at its limit keeps nothing.
           left=$((JOB_MINUTES * 60 - $(date +%s) + JOB_BEGAN - 480)); [ "$left" -gt 60 ] || left=60
           status=0
           OURO_RUN_LIMIT="$left" sh ../tooling/scripts/ci-quiet-watch.sh 600 "$RUNNER_TEMP/duo-out/test.log" \
-            xcodebuild test-without-building "$CONTAINER" "$CONTAINER_PATH" -scheme "$SCHEME" -configuration "$CONFIGURATION" \
-            -destination "id=$UDID" -derivedDataPath "$DERIVED" "$@" -parallel-testing-enabled NO \
+            xcodebuild test-without-building "$@" \
+            -destination "id=$UDID" -derivedDataPath "$DERIVED" -parallel-testing-enabled NO \
             -resultBundlePath "$RUNNER_TEMP/duo-out/duo.xcresult" || status=$?
           kill "$serve" 2>/dev/null || true
           # The tests' own lines, and a failed test's last steps. Xcode's lines say "error" too, and once pushed the first
@@ -227,6 +261,10 @@ jobs:
           ' "$RUNNER_TEMP/duo-out/test.log" | tail -200
           echo "Device Hub driver:"; tail -20 "$RUNNER_TEMP/duo-out/devicehub.log"
           shots="$(find "$DUO_DIR/shots" -name '*.png' 2>/dev/null | wc -l | tr -d ' ')"
+          if [ "$status" = 0 ] && ! grep -qE "Test Case .* passed|Executed [1-9][0-9]* tests?" "$RUNNER_TEMP/duo-out/test.log"; then
+            echo "::error::No Duo test ran: check only-testing."
+            status=1
+          fi
           # A skip means the request folder never reached the test, so nothing was folded: that fails here.
           if grep -q "Test Case .* skipped" "$RUNNER_TEMP/duo-out/test.log"; then
             echo "::error::A Duo test was skipped: the hinge never reached it. Read the request folder with OuroDuoHinge(variable: \"$DUO_VARIABLE\") and fail, not skip, when it is missing."

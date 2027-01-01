@@ -30,7 +30,13 @@ struct OuroAppDefaults: Sendable {
 
     func write(_ kept: Any?, for key: String) throws(OuroAppFailure) {
         let defaults = try defaults()
-        if let kept { defaults.set(kept, forKey: key) } else { defaults.removeObject(forKey: key) }
+        if let kept {
+            // To `UserDefaults`, yes equals 1, and it skips a save that changes nothing.
+            if let old = defaults.object(forKey: key), (old as AnyObject).isEqual(kept), !isSameKind(old, kept) { defaults.removeObject(forKey: key) }
+            defaults.set(kept, forKey: key)
+        } else {
+            defaults.removeObject(forKey: key)
+        }
         // The new value is still on its way to the system, and the save is about to be answered.
         defaults.synchronize()
     }
@@ -110,6 +116,11 @@ struct OuroAppDefaults: Sendable {
                 return kept
             }
         }
+    }
+
+    private func isSameKind(_ one: Any, _ other: Any) -> Bool {
+        guard let one = try? read(one, depth: 0), let other = try? read(other, depth: 0) else { return false }
+        return Self.isSame(one, other)
     }
 
     /// To Swift, an accented letter equals the same letter with the accent after it. To the shared code they are different text.

@@ -156,6 +156,16 @@ import Testing
         for key in ["odd", "endless"] { #expect(throws: OuroAppFailure.refused) { try settings.storage.setting(key) } }
     }
 
+    /// To `UserDefaults`, yes equals 1 and no equals 0, and it skips a save that changes nothing.
+    @Test(arguments: [
+        (1, .bool(true)), (true, .integer(1)), (0, .bool(false)), (false, .integer(0)), ([1], [.bool(true)]), (["a": 1], ["a": .bool(true)]),
+    ] as [(any Sendable, OuroAppValue)]) func yesSavedOverOneIsYes(old: any Sendable, new: OuroAppValue) throws {
+        let settings = try Settings()
+        settings.plain.set(old, forKey: "choice")
+        try settings.write("choice", new)
+        #expect(try settings.storage.setting("choice") == new)
+    }
+
     @Test func aStoppedSaveLeavesTheSetting() throws {
         let settings = try Settings()
         settings.plain.set("Sam", forKey: "name")

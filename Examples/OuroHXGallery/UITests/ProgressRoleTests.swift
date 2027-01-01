@@ -9,8 +9,12 @@ final class ProgressRoleTests: XCTestCase {
         app.launch()
         defer { app.terminate() }
 
-        for name in ["Uploading photos", "Preparing your cookbook"] {
-            let bars = app.progressIndicators.matching(NSPredicate(format: "label == %@", name))
+        let samples: [(name: String, role: XCUIElement.ElementType)] = [
+            ("Uploading photos", .progressIndicator),
+            ("Preparing your cookbook", .activityIndicator),
+        ]
+        for (name, role) in samples {
+            let bars = app.descendants(matching: role).matching(NSPredicate(format: "label == %@", name))
             let bar = bars.firstMatch
             guard bar.waitForExistence(timeout: 30) else {
                 return XCTFail("\(name): the bar has no progress role at the bottom of the page\n\(app.debugDescription)")

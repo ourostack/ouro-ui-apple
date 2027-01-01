@@ -98,7 +98,9 @@ jobs:
       name: App host
       project: Examples/OuroAppExample/OuroAppExample.xcodeproj
       scheme: OuroAppExample
-      only-testing: OuroAppExampleUITests/HingeProbeTests
+      only-testing: |
+        OuroAppExampleUITests/HingeProbeTests
+        OuroAppExampleUITests/DuoTests
       prepare: |
         scripts/install-xcodegen.sh
         # The script puts XcodeGen on the path of later steps; this is the same step.
@@ -116,7 +118,7 @@ jobs:
         xcrun simctl bootstatus "$phone" -b
         xcrun simctl install "$phone" "$DERIVED/Build/Products/Debug-iphonesimulator/OuroAppExample.app"
         for go in 1 2 3; do
-          SIMCTL_CHILD_EXAMPLE_PROBE=1 xcrun simctl launch --console-pty --terminate-running-process "$phone" bot.ouro.app-example > "$RUNNER_TEMP/duo-out/phone-$go.log" 2>&1 &
+          SIMCTL_CHILD_EXAMPLE_PAGE=probe xcrun simctl launch --console-pty --terminate-running-process "$phone" bot.ouro.app-example > "$RUNNER_TEMP/duo-out/phone-$go.log" 2>&1 &
           sleep 8; kill $! || true
           echo "PHONE $go"; cat "$RUNNER_TEMP/duo-out/phone-$go.log"
         done

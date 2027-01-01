@@ -111,6 +111,16 @@ private struct OuroFoldLayout<Content: View>: View {
     var body: some View { content().modifier(OuroNotesLayout(layout: name, places: states?.places)) }
 }
 
+/// Whether `.ouroHinge` hears from the system here at all.
+package enum OuroHingeReading {
+    package static var isPossible: Bool {
+        #if os(iOS) && canImport(SwiftUICore, _version: 8.0.85)
+        if #available(iOS 27.1, *) { return true }
+        #endif
+        return false
+    }
+}
+
 private struct OuroHingeObserver: ViewModifier {
     @Binding var hinge: OuroHinge
 

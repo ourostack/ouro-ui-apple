@@ -109,7 +109,7 @@ let package = Package(
         .testTarget(name: "OuroA2UITests", dependencies: ["OuroA2UI", "OuroHX", "OuroHXTesting", "OuroTestLoop"], resources: [.copy("Conformance"), .copy("Fluid"), .copy("Screen")], swiftSettings: strict),
 
         // The host for an app's shared code: what core's app-host.md says a host does, checked against core's own cases.
-        .target(name: "OuroApp", dependencies: ["OuroA2UI"], swiftSettings: strict),
+        .target(name: "OuroApp", dependencies: ["OuroA2UI", "OuroHX"], swiftSettings: strict),
         .testTarget(name: "OuroAppTests", dependencies: ["OuroApp", "OuroA2UI", "OuroTestLoop"], resources: [.copy("Resources/app-host.cases.json")], swiftSettings: strict),
 
         // The idea board's screens and model. It keeps nothing and sends nothing: an IdeasStore is the app's functions.

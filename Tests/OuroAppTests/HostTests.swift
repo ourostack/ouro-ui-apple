@@ -272,6 +272,48 @@ import Testing
         await host.close()
     }
 
+    @Test func itSaysWhetherTheDeviceIsShutAtTheStartAndWhenThatChanges() async throws {
+        let host = TestHost(try TestPlace())
+        host.engine.update { $0.foldedShut = true }
+        host.open()
+        try await until("the first screen") { host.words == "none" }
+        guard case .start(let start) = host.messages.first?.content else { return #expect(Bool(false), "it didn't start first") }
+        #expect(start.device.foldedShut)
+        for shut in [true, false, false, true] { host.engine.update { $0.foldedShut = shut } }
+        try await until("the changes") { host.messages.last?.content == .device(.foldedShut(true)) }
+        let changes = host.messages.map(\.content).filter { if case .device = $0 { true } else { false } }
+        #expect(changes == [.device(.foldedShut(false)), .device(.foldedShut(true))])
+        await host.close()
+    }
+
+    /// Where a foldable can be, the view may appear before it knows the hinge.
+    @Test(arguments: [true, false]) @MainActor func aViewStartsOnceItKnowsTheHinge(saysHinge: Bool) async throws {
+        let place = try TestPlace(), told = Mutex<[OuroAppMessage.Content]>([])
+        let host = OuroAppHost(store: place.store, rules: AnyScreen()) { message in
+            told.withLock { $0.append(message.content) }
+            return OuroAppReply(tree: TestBrain.screen("here"))
+        }
+        host.awaitsHinge = true
+        host.appeared()
+        if saysHinge { host.hingeIs(.closed) }
+        // Its view is on its way to the other screen.
+        host.hingeIs(.none)
+        try await until("the start") { !told.withLock(\.isEmpty) }
+        guard case .start(let start) = told.withLock(\.first) else { return #expect(Bool(false), "it didn't start first") }
+        #expect(start.device.foldedShut == saysHinge)
+        await host.close()
+        #expect(!told.withLock { $0.contains { if case .device(.foldedShut) = $0 { true } else { false } } })
+    }
+
+    @Test @MainActor func aViewThatNeverHearsOfAHingeStartsAnyway() async throws {
+        let place = try TestPlace()
+        let host = OuroAppHost(store: place.store, rules: AnyScreen()) { _ in OuroAppReply(tree: TestBrain.screen("here")) }
+        host.awaitsHinge = true
+        host.appeared()
+        try await until("the screen") { host.tree != nil }
+        await host.close()
+    }
+
     @Test func closingWaitsForAJobThatIsStillRunning() async throws {
         let place = try TestPlace()
         let host = TestHost(place, pace: OuroAppEngine.Pace(giveUp: .milliseconds(100)))

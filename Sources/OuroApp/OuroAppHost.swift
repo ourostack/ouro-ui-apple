@@ -3,6 +3,7 @@ import Network
 import Observation
 import OSLog
 import OuroA2UI
+import OuroHX
 import SwiftUI
 import Synchronization
 #if canImport(UIKit)
@@ -41,6 +42,9 @@ public final class OuroAppHost {
     private let engine: OuroAppEngine
     private let watching: OuroAppWatching
     private var isOpen = false
+    /// Whether a view can still say how the hinge is. Until it has, a start would say that a shut foldable is open.
+    @ObservationIgnored var awaitsHinge = OuroHingeReading.isPossible
+    @ObservationIgnored private var waitingForHinge: [@MainActor (OuroAppHost) -> Void] = []
 
     /// - Parameters:
     ///   - rules: What may be on the screen. The parts that draw it answer for it.
@@ -111,8 +115,35 @@ public final class OuroAppHost {
         #else
         let inBackground = false
         #endif
-        open(inBackground: inBackground)
-        if !inBackground { engine.comeToFront() }
+        // In the back the system must be asked for time at once, and a shut foldable can be told of later.
+        guard !inBackground else { return open(inBackground: true) }
+        onceHingeIsKnown { host in
+            host.open()
+            host.engine.comeToFront()
+        }
+    }
+
+    /// Does this when a view has said how the hinge is. That comes about when the view appears, so this waits a tenth of a second at most.
+    func onceHingeIsKnown(_ work: @escaping @MainActor (OuroAppHost) -> Void) {
+        guard awaitsHinge, !isOpen else { return work(self) }
+        waitingForHinge.append(work)
+        guard waitingForHinge.count == 1 else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(100)) { [weak self] in
+            MainActor.assumeIsolated { self?.stopAwaitingHinge() }
+        }
+    }
+
+    func hingeIs(_ hinge: OuroHinge) {
+        // A view has no hinge as it moves from one screen to the other. That says nothing about the device.
+        if hinge != .none { engine.update { $0.foldedShut = hinge == .closed } }
+        stopAwaitingHinge()
+    }
+
+    private func stopAwaitingHinge() {
+        awaitsHinge = false
+        let waiting = waitingForHinge
+        waitingForHinge = []
+        waiting.forEach { $0(self) }
     }
 
     func update(textSize: Double, reducedMotion: Bool) {

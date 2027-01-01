@@ -6,7 +6,7 @@ import XCTest
     func testOrder() throws {
         let hinge = try OuroDuoHinge()
         let app = XCUIApplication()
-        app.launchEnvironment["EXAMPLE_PROBE"] = "1"
+        app.launchEnvironment["EXAMPLE_PAGE"] = "probe"
         for pose in [OuroDuoHinge.Posture.closed, .partiallyOpen, .open] {
             try hinge.set(pose)
             for _ in 1...3 {

@@ -9,13 +9,17 @@ struct ExampleApp: App {
 
     var body: some Scene {
         WindowGroup {
-            if ProcessInfo.processInfo.environment["EXAMPLE_PROBE"] != nil { HingeProbe() } else {
-            OuroApp(Self.host) { screen in
-                ListScreen(screen: screen)
-            } fallback: { page in
-                FallbackPage(page: page)
-            }
-            .ouroTheme(.pearl)
+            switch ProcessInfo.processInfo.environment["EXAMPLE_PAGE"] {
+            case "probe": HingeProbe()
+            case "device": DevicePage(host: Self.host)
+            case "device-narrow": InNarrowWindow(host: Self.host)
+            default:
+                OuroApp(Self.host) { screen in
+                    ListScreen(screen: screen)
+                } fallback: { page in
+                    FallbackPage(page: page)
+                }
+                .ouroTheme(.pearl)
             }
         }
     }
@@ -23,6 +27,10 @@ struct ExampleApp: App {
     private static func makeHost() -> OuroAppHost {
         let name = ProcessInfo.processInfo.environment["EXAMPLE_LIST"] ?? "List"
         let store = OuroAppStore(folder: .applicationSupportDirectory.appending(path: name, directoryHint: .isDirectory), keychainService: "bot.ouro.app-example")
+        if ProcessInfo.processInfo.environment["EXAMPLE_PAGE"] != nil {
+            let brain = DeviceBrain()
+            return OuroAppHost(store: store, rules: AnyRules()) { await brain.reply(to: $0) }
+        }
         let brain = ListBrain()
         return OuroAppHost(store: store, rules: ListRules()) { await brain.reply(to: $0) }
     }

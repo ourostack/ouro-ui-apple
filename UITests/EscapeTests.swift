@@ -1,6 +1,7 @@
 import XCTest
 
-/// Escape from a hardware keyboard, with one surface open over another. It records what it saw and judges nothing itself.
+/// Command-period, which closes what Escape closes: a simulator never delivers XCUITest's own Escape.
+/// From a hardware keyboard, with one surface open over another. It records what it saw and judges nothing itself.
 final class EscapeTests: XCTestCase {
     @MainActor func testEscape() {
         for (page, open, next, under, over) in [
@@ -19,11 +20,16 @@ final class EscapeTests: XCTestCase {
             XCTAssert(wait(open)); app.buttons[open].tap()
             XCTAssert(wait(under), "\(page): the first never opened")
             sleep(1)
+            if page == "nested" {
+                app.typeKey(".", modifierFlags: .command); sleep(2)
+                check("control, one dialog alone closes, so the key arrives", !there(under) && there(open))
+                if !there(under) { app.buttons[open].tap(); XCTAssert(wait(under)); sleep(1) }
+            }
             if next.isEmpty { app.textFields[under].tap(); app.typeText("figq") } else { app.buttons[next].tap() }
             check("the second opens", wait(over)); sleep(1); picture("both")
-            app.typeKey(XCUIKeyboardKey.escape.rawValue, modifierFlags: []); sleep(2)
+            app.typeKey(".", modifierFlags: .command); sleep(2)
             check("one Escape closes only the top one", there(under) && !there(over)); picture("one-escape")
-            app.typeKey(XCUIKeyboardKey.escape.rawValue, modifierFlags: []); sleep(2)
+            app.typeKey(".", modifierFlags: .command); sleep(2)
             check("a second Escape closes the other", !there(under) && !there(over) && there(open)); picture("two-escapes")
             app.terminate()
         }

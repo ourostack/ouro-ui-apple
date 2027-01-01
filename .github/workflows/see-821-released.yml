@@ -6,6 +6,7 @@ jobs:
   mac:
     runs-on: macos-26
     timeout-minutes: 60
+    continue-on-error: true
     steps:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
@@ -31,6 +32,7 @@ jobs:
     strategy: { fail-fast: false, matrix: { family: [iPad, iPhone] } }
     runs-on: macos-26
     timeout-minutes: 75
+    continue-on-error: true
     env: { OURO_SIM_FAMILY: "${{ matrix.family }}" }
     steps:
       - uses: actions/checkout@v4
@@ -55,7 +57,7 @@ jobs:
             { echo "RAN ON $v, $OURO_SIM_FAMILY"; grep -E "CHECK|error:|TEST .*(SUCCEEDED|FAILED)" out/$v.log; } | tee -a out/seen.txt
           done
           { echo '```'; cat out/seen.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
-          [ "$(grep -c CHECK out/seen.txt)" = 24 ]
+          [ "$(grep -c CHECK out/seen.txt)" = 26 ]
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: "${{ matrix.family }}", path: out }

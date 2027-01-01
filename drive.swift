@@ -55,7 +55,7 @@ func told(_ e: AXUIElement?) -> String { guard let e else { return "nothing" }; 
         wait(settle)
     }
     func type(_ s: String) {
-        for c in s { for d in [true, false] { let e = CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: d)!; var u = Array(String(c).utf16); e.keyboardSetUnicodeString(stringLength: u.count, unicodeString: &u); e.post(tap: .cghidEventTap); usleep(15000) } }
+        for c in s { for d in [true, false] { let e = CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: d)!; e.flags = []; var u = Array(String(c).utf16); e.keyboardSetUnicodeString(stringLength: u.count, unicodeString: &u); e.post(tap: .cghidEventTap); usleep(15000) } }
         wait(0.4)
     }
     func find(_ label: String, role: String? = nil) -> AXUIElement? {
@@ -100,7 +100,7 @@ MainActor.assumeIsolated {
             if place == "middle" { for _ in 0..<5 { r.key(left, settle: 0.1) } }
             if place == "word" { r.key(left, [.maskAlternate, .maskShift]) }
             _ = r.events()
-            r.key(k, .maskCommand, settle: 1.3); r.check("dialog opens", r.events(), "signin open true")
+            r.key(k, .maskCommand, settle: 1.3); r.check("dialog opens", r.events(), "signin open true"); r.note("focus \(r.focus())")
             r.type("77"); r.check("typing goes to the dialog", r.events(), "code=7, code=77"); r.picture("open")
             r.key(esc, settle: 1.3); r.check("Escape", r.events(), "signin open false"); r.note("focus \(r.focus())")
             r.type("z"); r.check("then z", r.events(), "note=\(want)"); r.picture("after"); r.end()

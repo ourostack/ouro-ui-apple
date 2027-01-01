@@ -113,7 +113,7 @@ struct OuroScreenPen {
 extension A2UINode {
     /// What can make the part with this id a new view: everything it's inside, from the root down, without the other
     /// children, and whether it has a label of its own.
-    fileprivate func around(_ id: [UInt8]) -> [A2UINode]? {
+    func around(_ id: [UInt8]) -> [A2UINode]? {
         if bytes(self.id) == id { return props["@label"] == nil ? [] : [A2UINode(id: "", component: "@label", props: A2UIObject())] }
         for child in children {
             if let rest = child.around(id) { return [A2UINode(id: self.id, component: component, props: props)] + rest }

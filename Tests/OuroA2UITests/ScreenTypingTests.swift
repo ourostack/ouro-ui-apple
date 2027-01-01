@@ -228,17 +228,44 @@ import Testing
         #expect(app.heard.count == 2)
     }
 
-    @Test func movingAFieldKeepsWhatIsTypedInIt() async throws {
+    @Test func movingAFieldKeepsWhatIsTypedInItAndThePersonsPlace() async throws {
         let app = try App(Self.screen())
         let shown = try await Shown(app)
         defer { shown.close() }
-        try shown.type("Ad")
-        app.tree = Self.screen(in: "box")
+        try shown.type("Aa")
+        try shown.editor().setSelectedRange(NSRange(location: 1, length: 0))
+        try shown.compose("に")
+        // SwiftUI hears of the focus a moment later.
         try await Task.sleep(for: .milliseconds(200))
-        #expect(shown.text == "Ad")
-        try shown.type("a")
-        try await shown.until("the change") { !app.heard.isEmpty }
-        #expect(app.heard.last == "name change Ada 2")
+        let before = shown.input
+        app.tree = Self.screen(in: "box")
+        // Nothing here gives the new field focus: the screen has to.
+        try await shown.until("the moved field with focus") { shown.input !== before && shown.input?.currentEditor() != nil }
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(shown.text == "Aにa")
+        #expect(try shown.editor().selectedRange() == NSRange(location: 2, length: 0))
+        try shown.type("d")
+        try await shown.until("the change") { app.heard.last == "name change Aにda 3" }
+    }
+
+    @Test func anotherWindowsWordsAreNeverTakenForThisOnes() async throws {
+        let app = try App(Self.screen())
+        let shown = try await Shown(app)
+        defer { shown.close() }
+        app.tree = Self.screen("Ada", edit: "1")
+        try await Task.sleep(for: .milliseconds(100))
+        try shown.type("B")
+        app.press()
+        try await shown.until("both") { app.heard.count == 2 }
+        #expect(app.heard == ["name change B 2", "go press"])
+        #expect(shown.text == "B")
+
+        // The other window typed since, and a press here doesn't undo it.
+        app.tree = Self.screen("Ada L", edit: "3")
+        try await Task.sleep(for: .milliseconds(100))
+        app.press()
+        try await shown.until("the press") { app.heard.count == 3 }
+        #expect(app.heard.last == "go press")
     }
 
     @Test func aFieldThatLeavesTellsItsLastWordsOnce() async throws {
@@ -271,7 +298,7 @@ import Testing
         #expect(app.heard == ["name change Ada 1"])
     }
 
-    /// An app that started again can have lost an edit it was told of. Text from another device isn't this person's to send.
+    /// An app that started again can have lost an edit it was told of.
     @Test func anEditTheTreeLacksGoesAgainBeforeAPress() async throws {
         let app = try App(Self.screen())
         let shown = try await Shown(app)

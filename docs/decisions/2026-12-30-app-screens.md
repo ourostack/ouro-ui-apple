@@ -18,6 +18,8 @@ Core decided that [an app's own screens use the composed tree, with their own co
 8. **`Screen.TextField` is `OuroTextField`, and the screen holds what was typed, by id.** SwiftUI makes a new field when it moves to another parent, and a `@State` in it would lose the words. The same object numbers the edits and decides when a tree's `text` may replace them, by [core's rules](https://github.com/ourostack/ouro-ui-core/blob/main/docs/decisions/2026-12-29-screen-components.md). The pause is 400 ms, as on web.
 9. **A half-composed word is read from the system's own field.** SwiftUI doesn't say that a word is still being put together in Japanese, for example. A new text would throw it away, so the tree waits until it is finished, and a press finishes it first.
 10. **What was typed counts after its field, or the whole screen, has gone.** `OuroScreen` checks it against the last tree that had the field. It skips words the app's tree already confirms, so a press while the app is busy doesn't tell it twice.
+11. **A field numbers its next edit past the tree's, and a tree with a newer edit than its own isn't told again.** Two windows can show one host. With numbers of its own, one window's "B 1" passed for the other's "Ada 1" and was lost, and a window left alone told its old words again over newer ones.
+12. **A moved field gets the person's place back with its focus.** A Mac selects all of a field that takes focus, so the next key would have replaced the text.
 
 **Left out:** `Screen.AgentCard` and the other parts, which come one at a time from core's specs.
 

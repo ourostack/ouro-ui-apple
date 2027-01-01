@@ -9,11 +9,10 @@ import OuroHX
     nonisolated static let pause: Duration = .milliseconds(400)
 
     private(set) var text: String
-    /// Goes up with each edit, from the one the field's first tree gave.
+    /// Goes up with each edit, from the one the field's first tree gave, and past any a tree has had since.
     @ObservationIgnored private(set) var edit: Int
     /// The edit the app was last told of.
     @ObservationIgnored private var told: Int
-    @ObservationIgnored private var isTypedIn = false
     /// What the newest tree with this field says, and the way to answer that tree.
     @ObservationIgnored private var newest: (text: String, edit: Int)
     @ObservationIgnored private var send: (@MainActor (OuroScreenEvent) -> Void)?
@@ -38,8 +37,8 @@ import OuroHX
         typing?.current = self
         guard new != text else { return }
         text = new
-        edit += 1
-        isTypedIn = true
+        // Another window can have typed in this field too, and its number must never pass for this one's.
+        edit = max(edit, newest.edit) + 1
         rest()
     }
 
@@ -86,11 +85,11 @@ import OuroHX
         }
     }
 
-    /// Before the app is told anything else. A tree without the latest edit can come from an app that started again and lost it, so
-    /// that edit goes even if it went before. One from another device doesn't: nobody typed it here.
+    /// Before the app is told anything else. A tree with an older edit can come from an app that started again and lost this one, so
+    /// it goes even if it went before. A tree with a newer one has what another window typed since, which this mustn't undo.
     fileprivate func tellBeforeOthers() {
         finishWord()
-        if isTypedIn ? newest.edit != edit : newest.edit < edit { tell() }
+        if told != edit || newest.edit < edit { tell() }
     }
 
     /// When the field leaves the screen.
@@ -99,7 +98,7 @@ import OuroHX
         tellNew()
     }
 
-    private func finishWord() {
+    fileprivate func finishWord() {
         guard isHalfWord, let finished = typing?.halfWord.finish() else { return }
         typed(finished)
         takeNewest()
@@ -133,6 +132,9 @@ import OuroHX
     private var fields: [Key: OuroTypedField] = [:]
     /// The fields of the newest tree, in its order.
     private var order: [Key] = []
+    private var tree: ComposedNode?
+    /// Where the person was in a field the tree moved, until its new view has focus.
+    private var caret: (field: OuroTypedField, range: NSRange)?
 
     init(halfWord: OuroHalfWord = .inTheFieldWithTheKeyboard) { self.halfWord = halfWord }
 
@@ -149,10 +151,21 @@ import OuroHX
 
     func focusMoved(to id: [UInt8]?) {
         current = order.first { $0.id == id }.flatMap { fields[$0] }
+        guard id != nil, let caret else { return }
+        self.caret = nil
+        guard let current, caret.field === current else { return }
+        // A Mac selects all of a field that gets focus, and the next key would replace it. It does so after this.
+        Task { if self.current === current { halfWord.select(caret.range) } }
     }
 
     /// Takes in the tree that is on the screen now. `send` answers this tree, so a field that has gone answers the last one that had it.
     func redrawn(_ tree: ComposedNode, _ send: @escaping @MainActor (OuroScreenEvent) -> Void) {
+        if let current, let id = order.first(where: { fields[$0] === current })?.id, let around = tree.around(id), around != self.tree?.around(id) {
+            // SwiftUI makes a new view for it, and the old one is still there now.
+            current.finishWord()
+            caret = halfWord.selection().map { (current, $0) }
+        }
+        self.tree = tree
         let nodes = Self.typedIn(tree), last = order
         order = nodes.map(Key.init)
         let here = Set(order)

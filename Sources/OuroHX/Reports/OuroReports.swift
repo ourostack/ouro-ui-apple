@@ -1,0 +1,188 @@
+import Foundation
+import os
+import Synchronization
+
+/// One finished action: what it was, whether it worked and how long the person waited.
+public struct OuroActionReport: Codable, Hashable, Sendable {
+    /// How an action ended. `cancelled` is one that started and was then stopped, by the person or the app.
+    public enum Outcome: String, Codable, Hashable, Sendable { case worked, failed, cancelled }
+
+    /// The name your code gave it, such as `recipe-save`.
+    public let action: String
+    public let outcome: Outcome
+    /// Whole milliseconds from the call to the result, including any time the device slept.
+    public let ms: Int
+    /// Which version the person saw, when the app is trying more than one. Both are there, or neither.
+    public let experiment: String?
+    public let version: String?
+}
+
+/// The version a person saw, when the app is trying more than one.
+public struct OuroActionTry: Hashable, Sendable {
+    public var experiment: String
+    public var version: String
+
+    public init(experiment: String, version: String) {
+        self.experiment = experiment
+        self.version = version
+    }
+}
+
+/// Reports what somebody did, whether it worked and how long it took, to the one place your app plugs in. Web's
+/// `onActionReport`, `reportAction` and `startActionReport`. See <doc:ActionReports>.
+public enum OuroReports {
+    /// Receives each report, on whichever thread the action ended on. An error it throws is ignored.
+    public typealias Sink = @Sendable (OuroActionReport) throws -> Void
+
+    private static let sinks = Mutex<[UUID: Sink]>([:])
+
+    /// Plugs in the one place your app sends its reports, and returns a function that unplugs it. Until you call it,
+    /// no report goes anywhere: Ouro UI has no collector and names no service.
+    ///
+    /// Call it once where the app starts, after any consent you need.
+    @discardableResult
+    public static func onActionReport(_ sink: @escaping Sink) -> @Sendable () -> Void {
+        let id = UUID()
+        sinks.withLock { $0[id] = sink }
+        return { _ = sinks.withLock { $0.removeValue(forKey: id) } }
+    }
+
+    /// Runs an action and reports it. It returns your function's result and throws its error.
+    ///
+    /// It worked when your function returns. It failed when that throws, or returns `false`. When your result says it
+    /// another way, pass `worked`. A cancelled task, a cancelled request and Cocoa's "user cancelled" are `cancelled`.
+    /// Put a time limit inside your function, so that running out of time throws its own error and is `failed`.
+    ///
+    /// Call it once the action really starts, after any check that turns a second press away. Use
+    /// ``startActionReport(_:saw:)`` instead when the result arrives somewhere else in your code.
+    public static func reportAction<Result>(
+        _ name: StaticString,
+        saw: OuroActionTry? = nil,
+        worked: (Result) -> Bool = { OuroReports.isNotFalse($0) },
+        isolation: isolated (any Actor)? = #isolation,
+        _ run: () async throws -> Result
+    ) async rethrows -> Result {
+        let finish = startActionReport(name, saw: saw)
+        do {
+            let result = try await run()
+            finish(worked(result) ? .worked : .failed)
+            return result
+        } catch {
+            finish(outcome(of: error))
+            throw error
+        }
+    }
+
+    /// The same, for work that doesn't wait for anything.
+    public static func reportAction<Result>(
+        _ name: StaticString,
+        saw: OuroActionTry? = nil,
+        worked: (Result) -> Bool = { OuroReports.isNotFalse($0) },
+        _ run: () throws -> Result
+    ) rethrows -> Result {
+        let finish = startActionReport(name, saw: saw)
+        do {
+            let result = try run()
+            finish(worked(result) ? .worked : .failed)
+            return result
+        } catch {
+            finish(outcome(of: error))
+            throw error
+        }
+    }
+
+    /// Starts timing an action whose result arrives somewhere else in your code, and returns the function that
+    /// finishes it. Only the first finish counts, and an action that never finishes isn't reported.
+    ///
+    /// Call it in the press's own handler, before any `await`, so the time runs from the press.
+    public static func startActionReport(
+        _ name: StaticString, saw: OuroActionTry? = nil
+    ) -> @Sendable (OuroActionReport.Outcome) -> Void {
+        let action = checked("\(name)", "action")
+        let experiment = saw.map { checked($0.experiment, "experiment") }
+        let version = saw.map { checked($0.version, "version") }
+        let from = ContinuousClock.now
+        let once = Once()
+        return { outcome in
+            guard once.isFirst() else { return }
+            let ms = Int(((ContinuousClock.now - from) / .milliseconds(1)).rounded())
+            send(OuroActionReport(action: action, outcome: outcome, ms: ms, experiment: experiment, version: version))
+        }
+    }
+
+    /// What `reportAction` takes as worked unless you say otherwise.
+    @usableFromInline
+    static func isNotFalse<Result>(_ result: Result) -> Bool { (result as? Bool) != false }
+
+    private static func send(_ report: OuroActionReport) {
+        // Called outside the lock, so a function that unplugs itself or reports again can't stop the app.
+        for sink in Array(sinks.withLock { $0.values }) {
+            do {
+                try sink(report)
+            } catch {
+                #if DEBUG
+                log.error("The function you gave onActionReport failed, so this report is lost. The action is unaffected.")
+                #endif
+            }
+        }
+    }
+
+    private static func outcome(of error: any Error) -> OuroActionReport.Outcome {
+        let cocoa = error as NSError
+        let stopped = error is CancellationError || Task.isCancelled
+            || (cocoa.domain == NSURLErrorDomain && cocoa.code == NSURLErrorCancelled)
+            || (cocoa.domain == NSCocoaErrorDomain && cocoa.code == NSUserCancelledError)
+        return stopped ? .cancelled : .failed
+    }
+
+    /// `value` if it's a short name from code, or else `other`, so nothing a person typed gets into a report.
+    private static func checked(_ value: String, _ what: String) -> String {
+        if isName(value) { return value }
+        #if DEBUG
+        log.error("""
+        The \(what, privacy: .public) isn't a short code name (lower-case words joined by - or _, starting with a \
+        letter, up to 40 characters, no three digits together), so it is reported as "other".
+        """)
+        #endif
+        return "other"
+    }
+
+    private static func isName(_ value: String) -> Bool {
+        let bytes = Array(value.utf8)
+        guard (1...40).contains(bytes.count) else { return false }
+        var digits = 0
+        var afterJoin = true
+        for (index, byte) in bytes.enumerated() {
+            switch byte {
+            case UInt8(ascii: "a")...UInt8(ascii: "z"):
+                (digits, afterJoin) = (0, false)
+            case UInt8(ascii: "0")...UInt8(ascii: "9"):
+                digits += 1
+                afterJoin = false
+                // Three digits together are more likely an ID or a number a person typed.
+                if index == 0 || digits == 3 { return false }
+            case UInt8(ascii: "-"), UInt8(ascii: "_"):
+                if afterJoin { return false }
+                (digits, afterJoin) = (0, true)
+            default:
+                return false
+            }
+        }
+        return !afterJoin
+    }
+
+    #if DEBUG
+    private static let log = Logger(subsystem: "bot.ouro.hx", category: "OuroReports")
+    #endif
+}
+
+private final class Once: Sendable {
+    private let done = Mutex(false)
+
+    func isFirst() -> Bool {
+        done.withLock { done in
+            defer { done = true }
+            return !done
+        }
+    }
+}

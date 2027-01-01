@@ -35,6 +35,7 @@ hash and CI checks it against the core release.
 - <doc:Motion>
 - <doc:Haptics>
 - <doc:Folding>
+- <doc:ActionReports>
 - <doc:Credits>
 
 ### Tokens

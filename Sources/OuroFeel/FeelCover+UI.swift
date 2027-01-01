@@ -21,7 +21,8 @@ extension OuroFeel {
     /// you name as chrome, a row passing under it would count as covered. There, name the content or use `within`.
     ///
     /// The status bar is read from the system (on iOS) only when it lies along the top of the app's window, as it does
-    /// whenever it shows, an iPad's however it is held; when it is hidden, the report notes it was not checked.
+    /// whenever it shows, an iPad's however it is held, or reaches over an iPad's floating window; when it is hidden, the
+    /// report notes it was not checked.
     public func uncovered(by chrome: [String], content: [String] = [], within: String? = nil,
                           poses: [FeelPose] = [.current]) -> FeelResult {
         var results: [FeelResult] = []
@@ -84,7 +85,8 @@ extension OuroFeel {
         if let bar = statusBar(window: window) {
             keepClear.append(FeelElement(key: "status bar", type: "status bar", frame: bar))
         } else {
-            note = .note("the status bar was hidden or not along the window's top in \(pose), so chrome under it was not checked")
+            note = floatingFrame() != nil ? .note("the app was in a floating window with no status bar over it in \(pose)")
+                : .note("the status bar was hidden or not along the window's top in \(pose), so chrome under it was not checked")
         }
         #endif
         var result = FeelCover.check(content: items, chrome: bars, keepClear: keepClear, window: window, pose: pose,
@@ -106,6 +108,10 @@ extension OuroFeel {
     #if os(iOS)
     /// The status bar's frame in the app's coordinates, when it shows along the top of the window.
     func statusBar(window: CGRect) -> CGRect? {
+        if floatingFrame() != nil {
+            guard case .at(let bar) = clockArea(window: window).area else { return nil }
+            return bar
+        }
         let candidates = [app.statusBars.firstMatch, XCUIApplication(bundleIdentifier: "com.apple.springboard").statusBars.firstMatch]
         for bar in candidates where bar.exists {
             let f = bar.frame

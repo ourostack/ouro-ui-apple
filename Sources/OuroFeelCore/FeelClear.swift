@@ -222,6 +222,30 @@ public enum FeelClear {
         return (turn(bar), parts.map(turn))
     }
 
+    /// An iPad's status bar and its parts where an app in a floating window has them, in the coordinates of the app's own
+    /// snapshot. The snapshot places the app as if its window filled the screen, at its full size, while SpringBoard gives the
+    /// bar on the screen: compared as they are, a button 79 pt down the screen is under the clock (iOS 26.5, run 52871155000).
+    /// `shown` is where the window is on the screen, and `window` the same window in the snapshot. The bar can lie outside
+    /// `window`. Nil for a bar that doesn't run along the whole top of the screen, such as the empty one iPadOS keeps in each window.
+    public static func overFloatingWindow(_ bar: CGRect, parts: [CGRect], screen: CGSize, shown: CGRect, window: CGRect)
+        -> (bar: CGRect, parts: [CGRect])? {
+        guard shown.width > 0, shown.height > 0 else { return nil }
+        let long = max(screen.width, screen.height), short = min(screen.width, screen.height)
+        for size in [CGSize(width: long, height: short), CGSize(width: short, height: long)] {
+            let whole = CGRect(origin: .zero, size: size)
+            let isOnTop = abs(bar.minX) <= tolerance && abs(bar.minY) <= tolerance && abs(bar.width - size.width) <= tolerance
+                && bar.height < size.height * 0.2
+            guard let top = isOnTop ? (bar, parts) : alongTheTop(bar, parts: parts, in: whole) else { continue }
+            let across = window.width / shown.width, down = window.height / shown.height
+            func inside(_ frame: CGRect) -> CGRect {
+                CGRect(x: window.minX + (frame.minX - shown.minX) * across, y: window.minY + (frame.minY - shown.minY) * down,
+                       width: frame.width * across, height: frame.height * down)
+            }
+            return (inside(top.0), top.1.map(inside))
+        }
+        return nil
+    }
+
     /// Whether an item's frame only reaches under the clock's column, with nothing of the item drawn there: a list's row
     /// ends before the column, but its frame runs on to the screen's edge (Anyhoo on the iPhone Duo's cover, 2026-12-24).
     /// Everything around the clock's own parts must be one flat colour, ``room`` points to each side included, and the

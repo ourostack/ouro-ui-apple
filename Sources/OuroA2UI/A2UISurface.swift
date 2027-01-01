@@ -167,6 +167,7 @@ struct A2UIShownView<Kids: View>: View {
     let node: A2UINode
     @ViewBuilder let kids: () -> Kids
     @Environment(\.ouroColors) private var colors
+    @Environment(\.ouroTheme) private var theme
 
     var body: some View {
         switch node.component {
@@ -183,7 +184,7 @@ struct A2UIShownView<Kids: View>: View {
             }
         case "Heading":
             Text(node.text("text"))
-                .font(A2UIMetrics.headingFont(level: Int(node.props["level"]?.number ?? 2)))
+                .font(A2UIMetrics.headingFont(level: Int(node.props["level"]?.number ?? 2), in: theme))
                 .foregroundStyle(colors.foreground)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
@@ -239,11 +240,17 @@ public enum A2UIMetrics {
         }
     }
 
+    /// A `Heading`'s font in Pearl, whose headings are in the system font.
     public static func headingFont(level: Int) -> Font {
+        headingFont(level: level, in: OuroTokens.pearl)
+    }
+
+    /// A `Heading`'s font in a theme's heading font (``OuroTheme/heading``), at the same text styles.
+    public static func headingFont(level: Int, in theme: OuroTheme) -> Font {
         switch level {
-        case 1: .title2.weight(.semibold)
-        case 3: .headline
-        default: .title3.weight(.semibold)
+        case 1: .ouroHeading(.title2, weight: 600, in: theme)
+        case 3: .ouroHeading(.headline, weight: 600, in: theme)
+        default: .ouroHeading(.title3, weight: 600, in: theme)
         }
     }
 

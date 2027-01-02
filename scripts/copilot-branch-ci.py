@@ -52,7 +52,7 @@ def tested(paths):
     package_inputs = {"Package.swift", "Package.resolved", "README.md",
                       ".github/workflows/ci.yml", "scripts/api-break.sh",
                       "scripts/docc.sh", "scripts/readme-app.sh", "scripts/tested-packages.sh"}
-    if any(path in package_inputs or path.startswith(("Sources/", "Tests/", "Plugins/"))
+    if any(path in package_inputs or path.startswith(("Sources/", "Tests/", "Plugins/", "scripts/api-calls/"))
            for path in paths):
         return True
     package = (ROOT / "Package.swift").read_text()

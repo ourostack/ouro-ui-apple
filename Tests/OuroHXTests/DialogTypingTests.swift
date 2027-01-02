@@ -78,11 +78,7 @@ extension ReplayKitTests {
         let stage = ReplayWindow(page, size: CGSize(width: 500, height: height))
         do {
             try await wait("the dialog to scroll") {
-                func scrolls(_ view: NSView) -> Bool {
-                    if let scroll = view as? NSScrollView, let all = scroll.documentView?.frame.height, all > scroll.contentView.bounds.height + 1 { return true }
-                    return view.subviews.contains(where: scrolls)
-                }
-                return stage.window.contentView.map(scrolls) ?? false
+                stage.window.contentView.map(scrolls) ?? false
             }
         } catch {
             await stage.close()
@@ -93,9 +89,46 @@ extension ReplayKitTests {
 
     /// Content with no height of its own, such as a list, fills the room a dialog has, as it did before dialogs scrolled.
     @Test func contentWithNoHeightOfItsOwnFillsADialog() async throws {
-        #expect(try await height(ofFillerIn: { $0 }) > 300)
+        let all = try await height(ofFillerIn: { $0 }), some = try await height(ofFillerIn: { AnyView($0.frame(maxHeight: 200)) })
+        #expect(all > 300)
         // Within half a point, for rounding.
-        #expect(abs(try await height(ofFillerIn: { AnyView($0.frame(maxHeight: 200)) }) - 200) < 0.5)
+        #expect(abs(some - 200) < 0.5, "\(some)")
+    }
+
+    @MainActor @Observable fileprivate final class Steps { var count = 5 }
+
+    private struct GrowingPage: View {
+        let steps: Steps
+        var body: some View {
+            Color.clear.ouroDialog("Edit recipe", isPresented: .constant(true)) {
+                ForEach(0..<steps.count, id: \.self) { _ in Color.gray.frame(height: 20) }
+            } actions: {
+                OuroButton("Save") {}
+            }
+        }
+    }
+
+    /// A dialog with room to spare grows with its content, and nothing in it scrolls.
+    @Test func anOpenDialogGrowsWithItsContent() async throws {
+        try await ReplayWindow.runEvents()
+        let steps = Steps()
+        let stage = ReplayWindow(GrowingPage(steps: steps), size: CGSize(width: 500, height: 600))
+        do {
+            try await settle()
+            steps.count = 10
+            try await settle()
+            #expect(stage.window.contentView.map(scrolls) == false)
+        } catch {
+            await stage.close()
+            throw error
+        }
+        await stage.close()
+    }
+
+    /// Whether a scroll view in it has more than it shows.
+    private func scrolls(_ view: NSView) -> Bool {
+        if let scroll = view as? NSScrollView, let all = scroll.documentView?.frame.height, all > scroll.contentView.bounds.height + 1 { return true }
+        return view.subviews.contains(where: scrolls)
     }
 
     private func height(ofFillerIn frame: @escaping (AnyView) -> AnyView) async throws -> CGFloat {

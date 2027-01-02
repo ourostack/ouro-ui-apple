@@ -205,10 +205,9 @@ public struct OuroDialog<Content: View, Actions: View>: View {
         let palette = OuroSheetPalette(style: OuroHXStyle(theme: theme, scheme: scheme, contrast: contrast))
         let shape = RoundedRectangle(cornerRadius: theme.radius(.xl), style: .continuous)
         Group {
-            if fitsRoom { scrolling(palette) } else { standing(palette) }
+            if fitsRoom { scrolling(palette) } else { standing(palette).frame(maxWidth: OuroDialogMetrics.maxWidth) }
         }
         .onPreferenceChange(OuroDialogOpenKey.self) { [innerOpen = $innerOpen] in innerOpen.wrappedValue = $0 }
-        .frame(maxWidth: OuroDialogMetrics.maxWidth)
         .background(shape.fill(Color(palette.surface)))
         .overlay { shape.strokeBorder(Color(palette.title).opacity(OuroSheetMetrics.rimOpacity(scheme: scheme) + 0.08), lineWidth: OuroSheetMetrics.rimWidth).allowsHitTesting(false) }
         .background {
@@ -252,7 +251,7 @@ public struct OuroDialog<Content: View, Actions: View>: View {
     /// (``OuroDialogMetrics/scrolling(header:content:actions:room:accessibilitySize:)``). Both scroll views are always
     /// there, so a field keeps its focus as the keyboard takes the room.
     private func scrolling(_ palette: OuroSheetPalette) -> some View {
-        OuroDialogCap {
+        OuroDialogCap(maxWidth: OuroDialogMetrics.maxWidth) {
             OuroDialogScroll {
                 OuroDialogStack(room: room > 0 ? room : nil, accessibilitySize: typeSize.isAccessibilitySize) {
                     header(palette)
@@ -399,11 +398,15 @@ private struct OuroDialogFill: Layout {
     }
 }
 
-/// As tall as the first view in it, up to the height it is offered, which the second view is given to measure.
+/// As tall as the first view in it, up to the height it is offered, which the second view is given to measure. It keeps to
+/// `maxWidth` itself: a `frame` around it would offer it its own height in place of the room.
 private struct OuroDialogCap: Layout {
+    let maxWidth: CGFloat
+
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let own = subviews[0].sizeThatFits(ProposedViewSize(width: proposal.width, height: nil))
-        return CGSize(width: own.width, height: min(own.height, proposal.height ?? .infinity))
+        let width = min(proposal.width ?? maxWidth, maxWidth)
+        let own = subviews[0].sizeThatFits(ProposedViewSize(width: width, height: nil)).height
+        return CGSize(width: width, height: min(own, proposal.height ?? .infinity))
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {

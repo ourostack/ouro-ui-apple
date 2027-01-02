@@ -285,9 +285,10 @@ public struct OuroPage<Content: View>: View {
         refresh.isPulled = false
     }
 
-    /// Command-R where the bar has no button to take it.
+    /// Command-R where the bar has no button to take it. `hidden()` keeps it from screen readers; `opacity(0)` with
+    /// `accessibilityHidden` didn't.
     private var keys: some View {
-        Button(refreshLabel, action: ask).keyboardShortcut("r", modifiers: .command).opacity(0).allowsHitTesting(false).accessibilityHidden(true)
+        Button(refreshLabel, action: ask).keyboardShortcut("r", modifiers: .command).hidden()
     }
 }
 

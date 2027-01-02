@@ -25,6 +25,8 @@ import AppKit
     private let focused = NSMapTable<NSWindow, NSResponder>.weakToWeakObjects()
     private weak var leaving: NSResponder?
     private weak var window: NSWindow?
+    /// Where that was in its window.
+    private let frames = NSMapTable<NSWindow, NSValue>.weakToStrongObjects()
     private var opener: NSResponder? { window.flatMap(focused.object(forKey:)) }
     /// Where the person was in each text field being edited: its selection, and how long its text was.
     private let places = NSMapTable<NSResponder, Place>.weakToStrongObjects()
@@ -48,14 +50,43 @@ import AppKit
         frame = opener?.accessibilityFrame ?? .null
         window = opener.flatMap(Self.window(of:))
         #elseif os(macOS)
-        focused.removeAllObjects()
-        places.removeAllObjects()
-        window = nil
+        forget()
         for window in NSApp?.windows ?? [] {
-            focused.setObject(Self.focused(in: window), forKey: window)
+            let view = Self.focused(in: window)
+            focused.setObject(view, forKey: window)
+            if let view = view as? NSView { frames.setObject(NSValue(rect: view.convert(view.bounds, to: nil)), forKey: window) }
             rememberPlace(in: window)
         }
         #endif
+    }
+
+    /// Leaves focus alone when its panel goes.
+    func forget() {
+        #if canImport(UIKit)
+        opener = nil
+        #elseif os(macOS)
+        focused.removeAllObjects()
+        frames.removeAllObjects()
+        places.removeAllObjects()
+        window = nil
+        #endif
+    }
+
+    /// Takes over what `other` remembers, for a panel that stays open, or opens, where that one goes.
+    func take(from other: OuroFocusReturn) {
+        #if canImport(UIKit)
+        (opener, label, frame, window) = (other.opener, other.label, other.frame, other.window)
+        #elseif os(macOS)
+        forget()
+        for case let window as NSWindow in other.focused.keyEnumerator() {
+            focused.setObject(other.focused.object(forKey: window), forKey: window)
+            frames.setObject(other.frames.object(forKey: window), forKey: window)
+        }
+        for case let field as NSResponder in other.places.keyEnumerator() { places.setObject(other.places.object(forKey: field), forKey: field) }
+        // The window of a panel that is there already; one that is opening finds its own in `enter()`.
+        window = edges.content?.window
+        #endif
+        other.forget()
     }
 
     /// Moves VoiceOver and Switch Control back to what ``remember()`` found, and forgets it.
@@ -67,8 +98,9 @@ import AppKit
         UIAccessibility.post(notification: .layoutChanged, argument: target)
         #elseif os(macOS)
         // Only when focus went with the panel: an app that moved it on purpose keeps it where it put it.
-        guard let window, let opener else { return }
+        guard let window, let opener = opener.flatMap({ Self.isThere($0, in: window) ? $0 : nil }) ?? frames.object(forKey: window).flatMap({ Self.control(nearest: $0.rectValue, in: window) }) else { return }
         focused.removeAllObjects()
+        frames.removeAllObjects()
         let now = Self.focused(in: window)
         // A view around the opener, such as the window's own, is no control.
         let around = (now as? NSView).map { (opener as? NSView)?.isDescendant(of: $0) == true } ?? false
@@ -108,6 +140,22 @@ import AppKit
     static func focused(in window: NSWindow) -> NSResponder? {
         if let editor = fieldEditor(in: window) { return editor.delegate as? NSResponder }
         return window.firstResponder
+    }
+
+    private static func isThere(_ responder: NSResponder, in window: NSWindow) -> Bool { (responder as? NSView).map { $0.window === window } ?? true }
+
+    /// The control nearest `frame`, which took the opener's place when what was confirmed took the opener away.
+    private static func control(nearest frame: CGRect, in window: NSWindow) -> NSView? {
+        func controls(_ view: NSView) -> [NSView] {
+            guard !view.isHidden, !(view is OuroFocusEdges.Edge) else { return [] }
+            let inside = view.subviews.flatMap(controls)
+            return inside.isEmpty && view !== window.contentView && view.canBecomeKeyView ? [view] : inside
+        }
+        func distance(_ view: NSView) -> CGFloat {
+            let at = view.convert(view.bounds, to: nil)
+            return hypot(at.midX - frame.midX, at.midY - frame.midY)
+        }
+        return window.contentView.map(controls)?.min { distance($0) < distance($1) }
     }
 
     /// The editor AppKit lends the text field being edited in `window`.

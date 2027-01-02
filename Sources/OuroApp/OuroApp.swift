@@ -65,7 +65,7 @@ public struct OuroApp<Screen: View, Fallback: View>: View {
     }
 
     private func shown(_ tree: ComposedNode) -> OuroAppScreen {
-        OuroAppScreen(tree: tree, focus: host.focus, refusals: host.refusals, answers: host.answers) { [weak host] event in
+        OuroAppScreen(tree: tree, focus: host.focus, refusals: host.refusals, covering: host.covering, answers: host.answers) { [weak host] event in
             host?.send(event, drawn: tree)
         }
     }
@@ -78,6 +78,8 @@ public struct OuroAppScreen {
     public let focus: OuroAppFocus?
     /// How often each part has had an event refused. A part that sees its number change stops waiting and takes its words back.
     public let refusals: [String: Int]
+    /// The app's own parts that cover the screen, when its rules are an ``OuroA2UI/OuroScreenCatalog``.
+    let covering: Set<String>
     let answers: OuroScreenAnswers
     /// Sends what a person did to a part of this screen.
     public let send: @MainActor (OuroAppEvent) -> Void

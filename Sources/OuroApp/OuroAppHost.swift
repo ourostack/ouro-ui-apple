@@ -39,6 +39,8 @@ public final class OuroAppHost {
     private(set) var focus: OuroAppFocus?
     private(set) var refusals: [String: Int] = [:]
 
+    /// The app's own parts that cover the screen.
+    let covering: Set<String>
     let answers = OuroScreenAnswers()
 
     private let engine: OuroAppEngine
@@ -52,6 +54,7 @@ public final class OuroAppHost {
     public init(store: OuroAppStore, jobs: OuroAppJobs = OuroAppJobs(), rules: any OuroAppScreenRules,
                 report: @escaping @Sendable (String) -> Void = { _ in }, brain: @escaping @Sendable (OuroAppMessage) async -> OuroAppReply) {
         let relay = OuroAppRelay()
+        covering = (rules as? OuroScreenCatalog)?.coveringParts ?? []
         let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "OuroApp", category: "OuroApp")
         engine = OuroAppEngine(store: store, jobs: jobs, rules: rules, device: Self.deviceNow(), calendar: OuroAppWatching.calendar,
                                awaitsHinge: OuroHingeReading.isExpected, show: { shown in

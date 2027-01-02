@@ -63,7 +63,7 @@ public struct OuroScreenCatalogError: Error, Sendable, Equatable, CustomStringCo
 }
 
 /// Preview: what an app's own screen may hold. That is Ouro HX's components that only show things, Ouro's screen parts
-/// (`Screen.Button`, `Screen.Item` and `Screen.Page`) and the app's own parts, named `App.` and then a capital letter.
+/// (`Screen.Button`, `Screen.Item`, `Screen.ConfirmDialog` and `Screen.Page`) and the app's own parts, named `App.` and then a capital letter.
 ///
 /// It isn't an ``A2UICatalog``, so nothing that takes an agent's catalog takes it: a card could otherwise pretend to be
 /// the app. Core's `screenCatalog`.
@@ -98,6 +98,9 @@ public struct OuroScreenCatalog: Sendable, Equatable {
 
     public static func == (a: OuroScreenCatalog, b: OuroScreenCatalog) -> Bool { a.parts == b.parts }
 
+    /// The app's own parts that cover the screen, by name.
+    package var coveringParts: Set<String> { Set((parts.object?.pairs ?? []).filter { $1["covers"] == .bool(true) }.map(\.0)) }
+
     func part(_ name: String) -> OuroScreenPart? { components.first { bytes($0.0) == bytes(name) }?.1 }
 
     /// Ouro's own screen parts, in core's order. One joins when web, Apple and Android all draw it. Core's
@@ -123,6 +126,14 @@ public struct OuroScreenCatalog: Sendable, Equatable {
             A2UIProp(name: "actions", description: "The ids of the children that go after the words, in order.", required: false, kind: .strings),
             A2UIProp(name: "children", description: "Its media, its actions and its content. The content goes under the words, in this order; where the others are in the list changes nothing.", required: false, kind: .children),
         ]), events: [("press", [])], namedBy: "title", slots: ["media", "actions"], showsOnly: ["media"])),
+        ("Screen.ConfirmDialog", OuroScreenPart(A2UIComponentSpec(description: "A question over the screen before something happens, with Cancel and one button that does it. It takes no space where it is in the tree, nor a gap or a line, and stays until a tree leaves it out.", props: [
+            A2UIProp(name: "title", description: "The question, such as Delete recipe?", required: true, kind: .string),
+            A2UIProp(name: "description", description: "A line under it. It is read out when the question opens and again when it changes, so it is also where to say that the action failed.", required: false, kind: .string),
+            A2UIProp(name: "confirmLabel", description: "What the button does, such as Delete, and never OK.", required: true, kind: .string),
+            A2UIProp(name: "cancelLabel", description: "The other button's words, when Cancel isn't right.", required: false, kind: .string),
+            A2UIProp(name: "tone", description: "The colour role of the button that does it; destructive for what can't be undone.", required: false, kind: .enumeration(values: ["primary", "destructive"], default: "primary")),
+            A2UIProp(name: "busy", description: "What it started is still running: it keeps its width and can't be pressed again. Cancel still works.", required: false, kind: .boolean(default: false)),
+        ]), events: [("confirm", []), ("close", [])], namedBy: "title", covers: true, exact: true, alsoSpoken: ["confirmLabel", "cancelLabel"])),
         ("Screen.Page", OuroScreenPart(A2UIComponentSpec(description: "A whole screen: a bar with its title, and under it what it holds, which scrolls and can be refreshed. It is the root of its tree.", props: [
             A2UIProp(name: "title", description: "The page's name, in the bar.", required: true, kind: .string),
             A2UIProp(name: "fill", description: "A colour of the app's own for the bar, such as #6b3f1d, the same in light and dark. The kit draws what is on it black or white, whichever reads better.", required: false, kind: .string),

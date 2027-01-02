@@ -69,6 +69,8 @@ public struct OuroDialog<Content: View, Actions: View>: View {
     let actions: Actions
     /// What Escape does, when the presenter tells it apart from the close button; otherwise it presses that button.
     var onEscape: (() -> Void)?
+    /// What assistive technology calls it, when that isn't its title.
+    var spokenTitle: String?
     @Environment(\.ouroTheme) private var theme
     @Environment(\.colorScheme) private var scheme
     @Environment(\.colorSchemeContrast) private var contrast
@@ -139,6 +141,7 @@ public struct OuroDialog<Content: View, Actions: View>: View {
                     Text(title)
                         .font(.title3.weight(.semibold))
                         .foregroundStyle(Color(palette.title))
+                        .accessibilityLabel(Text(spokenTitle ?? title))
                         .accessibilityAddTraits(.isHeader)
                         .accessibilityHeading(.h1)
                 }
@@ -204,7 +207,7 @@ public struct OuroDialog<Content: View, Actions: View>: View {
         .shadow(color: .black.opacity(scheme == .dark ? 0.5 : 0.2), radius: 24, y: 8)
         .accessibilityElement(children: .contain)
         #if os(macOS)
-        .accessibilityLabel(Text(title))
+        .accessibilityLabel(Text(spokenTitle ?? title))
         #endif
         .accessibilityAddTraits(.isModal)
     }

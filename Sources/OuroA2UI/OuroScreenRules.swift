@@ -150,6 +150,7 @@ extension OuroScreenCatalog {
         if !part.isTyping(event) {
             if node.props["disabled"] == .bool(true) { return no("/id", "\(quoted(id)) is disabled.") }
             if node.component == "Screen.Button", node.props["busy"] == .bool(true) { return no("/id", "\(quoted(id)) is busy.") }
+            if node.component == "Screen.ConfirmDialog", event == "confirm", node.props["busy"] == .bool(true) { return no("/id", "\(quoted(id)) is busy.") }
             if node.component == "Screen.Item", node.props["pressable"] != .bool(true) { return no("/id", "\(quoted(id)) isn't pressable.") }
             if node.component == "Screen.Page", event == "refresh" {
                 if node.props["refreshable"] != .bool(true) { return no("/id", "\(quoted(id)) isn't refreshable.") }
@@ -160,7 +161,9 @@ extension OuroScreenCatalog {
             guard let last = before.last, bytes(last.component) == bytes(node.component) else { return no("/id", "\(quoted(id)) wasn't on the screen the person acted on.") }
             // The outermost one, in either tree: it holds any other.
             let now = path.first(where: isExact), then = before.first(where: isExact)
-            if let held = now ?? then, !(now.flatMap { now in then.map { sameToThem(now, $0) } } ?? false) {
+            // No to a question is no, whatever it asks by now.
+            let saidNo = node.component == "Screen.ConfirmDialog" && event == "close"
+            if !saidNo, let held = now ?? then, !(now.flatMap { now in then.map { sameToThem(now, $0) } } ?? false) {
                 return no("/id", "\(quoted(held.id)) changed after the person acted.")
             }
         }

@@ -253,6 +253,11 @@
         "from": "standard/hx/composed/screens/screens.cases.json",
         "sha256": "b21e10dc2ea509fa7904ea5f9ce7759065093ead12055f706ae5f13837994525"
       },
+      "Tests/OuroHXTests/Specs/confirm-dialog.spec.json": {
+        "from": "standard/hx/components/confirm-dialog.spec.json",
+        "coreTag": "v1.18.44",
+        "sha256": "02c527124d9b1fd6da17d5f151c2860192bc9a81025849ff8286fce553a9ca43"
+      },
       "Tests/OuroHXTests/Specs/dialog.spec.json": {
         "from": "standard/hx/components/dialog.spec.json",
         "sha256": "b271a2c04b15a7feaf36e252c427b954416e05a2ab9c0b2f71eeba6110f68c6b"

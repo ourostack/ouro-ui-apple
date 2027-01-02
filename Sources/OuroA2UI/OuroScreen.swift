@@ -78,7 +78,7 @@ public struct OuroScreen: View {
         let shown = run.settled(input).shown
         ZStack {
             if let shown {
-                OuroScreenDrawing(tree: shown.tree, components: components, answers: run.answers) { [run] in run.send($0, drawn: shown.tree) }
+                OuroScreenDrawing(tree: shown.tree, components: components, covering: shown.catalog.coveringParts, answers: run.answers) { [run] in run.send($0, drawn: shown.tree) }
             }
         }
         .onChange(of: input, initial: true) { _, now in run.publish(now) }

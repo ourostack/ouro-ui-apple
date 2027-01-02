@@ -460,6 +460,8 @@ extension EnvironmentValues {
     @Entry var ouroButtonLoading = false
     /// Set by ``OuroButton``, whose label takes Ouro's icon spacing; a plain `Button` keeps the label style around it.
     @Entry var ouroButtonOwnsLabel = false
+    /// Keeps focus on an ``OuroButton`` while it is `loading`. It does nothing when pressed, as when it is disabled.
+    @Entry var ouroBusyKeepsFocus = false
 }
 
 private struct OuroHeldPressKey: EnvironmentKey {
@@ -525,6 +527,8 @@ public struct OuroButton<Label: View>: View {
     private let loading: Bool
     private let loadingLabel: String
     @Environment(\.isEnabled) private var outerEnabled
+    @Environment(\.ouroBusyKeepsFocus) private var busyKeepsFocus
+    @Environment(\.ouroHeldPress) private var heldPress
     private let haptic: OuroHapticMoment?
     @State private var presses = 0
 
@@ -593,6 +597,7 @@ public struct OuroButton<Label: View>: View {
 
     public var body: some View {
         Button(role: role) {
+            guard !loading else { return }
             presses += 1
             action()
         } label: {
@@ -610,7 +615,8 @@ public struct OuroButton<Label: View>: View {
         .environment(\.ouroButtonOwnsLabel, true)
         // Busy, not unavailable, unless something around the button disabled it anyway.
         .environment(\.ouroButtonLoading, loading && outerEnabled)
-        .disabled(loading)
+        .disabled(loading && !busyKeepsFocus)
+        .environment(\.ouroHeldPress, loading && busyKeepsFocus ? false : heldPress)
         .modifier(OuroButtonName(name: name))
         .accessibilityValue(loading ? Text(loadingLabel) : Text(""))
         .sensoryFeedback(trigger: presses) { _, _ in haptic?.sensoryFeedback }

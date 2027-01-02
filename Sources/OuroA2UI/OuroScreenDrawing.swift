@@ -18,25 +18,35 @@ package struct OuroScreenDrawing: View {
     let pen: OuroScreenPen
     let tree: ComposedNode
     let wanted: OuroScreenFocus?
+    private let questions: [OuroQuestion]
     @FocusState private var focus: [UInt8]?
     @AccessibilityFocusState private var spoken: [UInt8]?
     @State private var focusMemory = OuroScreenFocusMemory()
     @State private var spokenMemory = OuroScreenFocusMemory()
+    #if !os(macOS)
+    /// What had the keyboard's focus when the first question opened.
+    @State private var asker: [UInt8]?
+    #endif
 
     package init(tree: ComposedNode, components: [String: OuroScreenComponent], focus: OuroScreenFocus? = nil,
                  send: @escaping @MainActor (OuroScreenEvent) -> Void) {
         self.init(tree: tree, components: components, focus: focus, answers: nil, send: send)
     }
 
-    package init(tree: ComposedNode, components: [String: OuroScreenComponent], focus wanted: OuroScreenFocus? = nil,
+    /// `covering` names the app's own parts that cover the screen.
+    package init(tree: ComposedNode, components: [String: OuroScreenComponent], covering: Set<String> = [], focus wanted: OuroScreenFocus? = nil,
                  answers: OuroScreenAnswers?, send: @escaping @MainActor (OuroScreenEvent) -> Void) {
         self.tree = tree
         self.wanted = wanted
+        questions = tree.questions(under: covering)
         pen = OuroScreenPen(components: components, answers: answers, send: send)
     }
 
     package var body: some View {
-        OuroScreenNodeView(node: tree, pen: pen, focus: $focus, spoken: $spoken)
+        content
+            .ouroQuestions(questions) { [pen] id, answer, press in
+                pen.send(OuroScreenEvent(id: String(decoding: id, as: UTF8.self), event: answer == .confirm ? "confirm" : "close", origin: A2UIPressOrigin(press)))
+            }
             .onChange(of: focus) { _, now in focusMemory.moved(to: now) }
             .onChange(of: spoken) { _, now in spokenMemory.moved(to: now) }
             .onChange(of: tree) { before, now in
@@ -48,10 +58,32 @@ package struct OuroScreenDrawing: View {
                 Task {
                     // The part can be new in the same change. It is on the screen once that has been drawn.
                     try? await Task.sleep(for: .milliseconds(50))
+                    // Focus stays in an open question.
+                    guard questions.isEmpty else { return }
                     focus = bytes(wanted.id)
                     spoken = bytes(wanted.id)
                 }
             }
+            #if !os(macOS)
+            // A Mac's dialogs give the keyboard's focus back themselves.
+            .onChange(of: questions.isEmpty) { _, isEmpty in
+                if !isEmpty { asker = focus; return }
+                guard let asker else { return }
+                self.asker = nil
+                Task {
+                    try? await Task.sleep(for: .milliseconds(50))
+                    if focus == nil { focus = asker }
+                }
+            }
+            #endif
+    }
+
+    @ViewBuilder private var content: some View {
+        if let shown = tree.withoutQuestions {
+            OuroScreenNodeView(node: shown, pen: pen, focus: $focus, spoken: $spoken)
+        } else {
+            Color.clear.frame(width: 0, height: 0)
+        }
     }
 }
 

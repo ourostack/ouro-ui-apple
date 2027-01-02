@@ -52,6 +52,7 @@ import Testing
             "mediaLg": OuroItemMetrics.mediaSide(.lg), "outlineInset": OuroItemMetrics.outlineInset,
         ],
         "dialog": ["closeTarget": OuroDialogMetrics.closeTarget],
+        "confirm-dialog": ["buttonTarget": OuroButtonSize.minimumTarget(on: .touch)],
         "description-list": [
             "stackWidthSm": OuroDisplayMetrics.stackWidth(.sm), "stackWidthMd": OuroDisplayMetrics.stackWidth(.md),
             "termColumnMax": OuroDisplayMetrics.termColumnMaxWidth, "termColumnFraction": OuroDisplayMetrics.termColumnFraction,
@@ -94,6 +95,7 @@ import Testing
     /// Metrics Apple draws differently on purpose, or proves elsewhere, and why.
     static let excused: [String: [String: String]] = [
         "button": ["paddingX": "A capsule needs room for its ends to round: 14, 20 and 24 points by size (OuroButtonSize.horizontalPadding), wider than web's px-4."],
+        "confirm-dialog": ["cornerRadius": "The theme's xl step, as for `dialog`: it is the same panel."],
         "dialog": [
             "cornerRadius": "The theme's xl step, 25.2 points in Pearl and 8.4 in Cookbook, so the panel's corner follows the theme.",
             "maxWidthPoints": "448 points (OuroDialogMetrics.maxWidth), web's max-w-md, narrower than core's 512.",

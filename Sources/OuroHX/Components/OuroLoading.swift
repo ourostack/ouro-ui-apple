@@ -362,8 +362,9 @@ private struct OuroProgressSpoken: ViewModifier {
 
     func body(content: Content) -> some View {
         #if os(macOS)
-        // Without a shape of its own, macOS 27 outlines the sliding segment too, past the bar's end.
-        content.contentShape(.accessibility, Rectangle()).accessibilityRepresentation {
+        // A view behind the drawn bar gets its exact size. `accessibilityRepresentation` doesn't on macOS 26, and on
+        // macOS 27 its outline grows with the sliding segment.
+        content.accessibilityHidden(true).background {
             ProgressView(value: fraction)
                 .progressViewStyle(OuroProgressOutline())
                 .accessibilityLabel(Text(label))
@@ -381,8 +382,8 @@ private struct OuroProgressSpoken: ViewModifier {
 }
 
 #if os(macOS)
-/// Fills the drawn bar's place. macOS 26 outlines a representation by its own size, and the system's linear bar keeps
-/// its own height whatever it is offered. The role comes from `ProgressView`, not its style.
+/// Draws nothing and fills the place it is given, where the system's linear bar keeps its own height. The role comes
+/// from `ProgressView`, not its style.
 private struct OuroProgressOutline: ProgressViewStyle {
     func makeBody(configuration: Configuration) -> some View { Color.clear }
 }

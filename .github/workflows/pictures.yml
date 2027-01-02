@@ -1,0 +1,52 @@
+name: Pictures of the screen page
+on:
+  push:
+    branches: [card-8481397c1b50-pictures]
+permissions:
+  contents: read
+jobs:
+  pictures:
+    runs-on: macos-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -I scripts/ci-simulator.py start ouro-hx-a11y --no-first-boot-jobs
+      - run: scripts/install-xcodegen.sh
+      - name: Build
+        run: |
+          set -eu -o pipefail
+          (cd Examples/OuroHXGallery && xcodegen generate)
+          xcodebuild build -project Examples/OuroHXGallery/OuroHXGallery.xcodeproj -scheme OuroHXGallery \
+            -destination 'generic/platform=iOS Simulator' ARCHS="$(uname -m)" \
+            -derivedDataPath .build/gallery CODE_SIGNING_ALLOWED=NO 2>&1 | grep -E "error:|\*\* BUILD" | head -40
+      - run: python3 -I scripts/ci-simulator.py wait ouro-hx-a11y 240 --no-first-boot-jobs
+      - name: Each page, trial and moment the size changes
+        run: |
+          set -eu
+          big=accessibility-extra-extra-extra-large
+          app=bot.ouro.hx.gallery
+          mkdir -p pictures
+          xcrun simctl bootstatus "$UDID" -b >/dev/null
+          xcrun simctl install "$UDID" .build/gallery/Build/Products/Debug-iphonesimulator/OuroHXGallery.app
+          open_() { xcrun simctl terminate "$UDID" $app 2>/dev/null || true; xcrun simctl launch "$UDID" $app -theme pearl -page "$1" -trial "$2" >/dev/null; }
+          shot() { xcrun simctl io "$UDID" screenshot --type=png "pictures/$1.png" >/dev/null 2>&1; }
+          size() { xcrun simctl ui "$UDID" content_size "$1"; }
+          size large; open_ screen 0; sleep 15
+          shot screen-light
+          xcrun simctl ui "$UDID" appearance dark; open_ screen 0; sleep 6; shot screen-dark
+          xcrun simctl ui "$UDID" appearance light
+          xcrun simctl ui "$UDID" increase_contrast enabled; open_ screen 0; sleep 6; shot screen-contrast
+          xcrun simctl ui "$UDID" increase_contrast disabled
+          size $big
+          for page in screen textfields; do for trial in 0 1 2; do open_ $page $trial; sleep 7; shot "$page-$trial-largest"; done; done
+          for page in screen textfields; do
+            xcrun simctl terminate "$UDID" $app 2>/dev/null || true
+            xcrun simctl launch --stdout="$PWD/pictures/heard-$page.txt" "$UDID" $app -theme pearl -page $page -trial 3 >/dev/null
+            sleep 8; shot "$page-3-largest"; xcrun simctl terminate "$UDID" $app || true
+          done
+          grep -h HEARD pictures/heard-*.txt | head -60 || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pictures
+          path: pictures

@@ -15,6 +15,7 @@ Core decided that [an app's own screens use the composed tree, with their own co
 5. **Focus is put back after a redraw.** SwiftUI makes a new view when a part moves to another parent, and focus goes with the old one. The screen remembers which id had the keyboard's focus or VoiceOver's, and gives it back. An app's own part loses its `@State` in such a move, so the tree must hold what has to last.
 6. **`Screen.Button` is `OuroButton`,** with nothing of its own but where the press goes and how it arrived.
 7. **`Screen.Item` is `OuroItem`, and what only shows something in a pressable row gives its tap to the row.** The row's press area is behind its content, so a badge, words or a card there let a tap through, and a button keeps its own. A gesture around the row would also fire on a `Menu` in it. Only the app knows whether a part of its own takes a tap, so one that doesn't says `.allowsHitTesting(false)`.
+8. **`Screen.Picture` is `OuroPicture`, and only its file's path is in the tree.** `OuroScreenPictures` reads the file away from the main thread and keeps what it decoded, so a picture shows at once when it is drawn again. The host tells it of every write and delete that landed, even one whose answer nobody waits for. The bytes may be a stranger's, so they are walked to their end before ImageIO sees them: ImageIO draws the part that is there of a file cut short, and of a PNG with damage in the middle.
 
 **Left out:** `Screen.AgentCard` and the other parts, which come one at a time from core's specs.
 

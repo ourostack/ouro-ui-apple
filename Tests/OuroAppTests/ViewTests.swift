@@ -60,7 +60,7 @@ import Testing
             default: return OuroAppReply()
             }
         }
-        let window = TestWindow(OuroApp(host) { OuroAppParts($0) } fallback: { _ in EmptyView() })
+        let window = TestWindow(OuroApp(host) { OuroAppParts($0) } fallback: { _ in EmptyView() }.frame(width: 320, height: 480, alignment: .leading))
         var jobs = 0
         func save(_ data: Data?) async throws {
             jobs += 1

@@ -229,6 +229,19 @@ ComposedNode(id: "home", component: "Stack", props: [:], children: [
 
 `exact` means a press counts only while the button still says what the person pressed. `Screen.Button` and `Screen.Item`, a row, are the parts of Ouro's a person can press so far. A row's `media` and `actions` name the children that go before and after its words, and the rest go under them.
 
+`Screen.Picture` shows a small picture that your shared code saved with a `fileWrite` job. Send the tree first and fetch the picture after: its emoji shows until the file is there, and nothing moves when the picture takes its place.
+
+```swift
+ComposedNode(id: "drawing", component: "Screen.Picture", props: [
+    "label": .string("A drawing from Sam"), "file": .string("pictures/7f3a.png"), "emoji": .string("👀"), "paper": .string("#f4e6d0"),
+])
+```
+
+- The file is a PNG, a JPEG or a WebP, at most 1024 pixels a side. Its bytes are checked before they are decoded, whatever its name says, and the emoji stays for anything else.
+- A picture that shows is never replaced, so save a new one under a new path. Deleting the file brings the emoji back.
+- `paper` is a colour behind the picture, the same in light and dark. Give it to a drawing whose ink could be the same colour as the page.
+- It is 26 points and grows with the text. As a row's `media` it takes the row's `mediaSize`, except in the icon tile, where nobody hears its label either.
+
 For a part of your own, tell the catalog what it holds and sends, and tell `OuroAppParts` how it draws:
 
 ```swift

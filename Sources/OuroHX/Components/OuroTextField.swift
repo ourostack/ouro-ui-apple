@@ -273,7 +273,11 @@ public struct OuroTextField: View {
                     .foregroundStyle(Color(palette.description))
                     .accessibilityHidden(true)
             }
-            input(palette)
+            ZStack(alignment: .leading) {
+                // SwiftUI's field keeps its default height when the system's text size is larger, so a line of text holds the box open.
+                Text(verbatim: " ").hidden().accessibilityHidden(true)
+                input(palette)
+            }
             if clearable, !text.isEmpty, isEnabled {
                 Button {
                     text = ""

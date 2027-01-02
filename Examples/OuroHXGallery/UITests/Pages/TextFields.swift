@@ -32,7 +32,8 @@ final class TextFieldsPageClaims: GalleryPageClaims {
             guard issue.auditType == .textClipped, let element = issue.element, element.exists,
                   [.textField, .secureTextField].contains(element.elementType) else { return false }
             let size = app.launchArguments.firstIndex(of: "-UIPreferredContentSizeCategoryName")
-                .flatMap { app.launchArguments.indices.contains($0 + 1) ? UIContentSizeCategory(rawValue: app.launchArguments[$0 + 1]) : nil } ?? .large
+                .flatMap { app.launchArguments.indices.contains($0 + 1) ? UIContentSizeCategory(rawValue: app.launchArguments[$0 + 1]) : nil }
+                ?? UIApplication.shared.preferredContentSizeCategory // the system's own size, as the accessibility pass sets it
             let line = UIFont.preferredFont(forTextStyle: .body, compatibleWith: UITraitCollection(preferredContentSizeCategory: size)).lineHeight
             return element.frame.height >= line - 1
         }

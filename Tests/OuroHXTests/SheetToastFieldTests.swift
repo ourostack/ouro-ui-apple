@@ -31,11 +31,15 @@ import Testing
         #expect(laidOut, "the form never laid out past the sheet")
         // The lowest whole field: any room taken above it pushes it past the edge.
         let field = try #require(fields(in: window).last { whole($0) })
-        try #require(window.makeFirstResponder(field))
         let toast = try #require(sender.toast)
         for count in 1...3 {
-            toast("Saved \(count)", duration: .untilDismissed)
-            try await Task.sleep(for: .seconds(1))
+            // The sheet follows only a field being typed in, so a toast that came after the field lost focus says nothing.
+            for _ in 0..<5 {
+                _ = try typing(in: field)
+                toast("Saved \(count)", duration: .untilDismissed)
+                try await Task.sleep(for: .seconds(1))
+                if editor(of: field) != nil { break }
+            }
             let shows = try await until { whole(field) }
             #expect(shows, "with \(count) toasts the field shows only \(shown(field)) of \(field.bounds)")
         }
@@ -81,16 +85,38 @@ import Testing
 
         #expect(try await until { fields(in: window).count == 1 }, "the note never appeared")
         let note = try #require(fields(in: window).first)
-        try #require(window.makeFirstResponder(note))
-        let editor = try #require(window.firstResponder as? NSTextView)
         // How many words that takes depends on the size the window gives the sheet.
         for _ in 0..<400 where whole(note) {
-            editor.insertText("Simmer it slowly and stir it often. ", replacementRange: editor.selectedRange())
+            try type("Simmer it slowly and stir it often. ", in: note)
             try await Task.sleep(for: .milliseconds(20))
         }
-        #expect(try await until { !whole(note) && shown(note).height > 0 }, "the note never outgrew the sheet: it shows \(shown(note)) of \(note.bounds), typed \(editor.string.count) characters")
-        let follows = try await until { shown(note).maxY >= note.bounds.maxY - 1 && shown(note).height > 40 }
+        #expect(try await until { !whole(note) && shown(note).height > 0 }, "the note never outgrew the sheet: it shows \(shown(note)) of \(note.bounds), typed \(note.stringValue.count) characters")
+        let follows = try await until {
+            if editor(of: note) == nil { try type("Stir. ", in: note) }
+            return shown(note).maxY >= note.bounds.maxY - 1 && shown(note).height > 40
+        }
         #expect(follows, "the note shows only \(shown(note)) of \(note.bounds)")
+    }
+
+    /// The editor of the field being typed in. SwiftUI's fields share one between all windows, so a field that takes focus
+    /// in a test running beside this one takes it from here.
+    private func editor(of field: NSTextField) -> NSTextView? {
+        guard let editor = field.currentEditor() as? NSTextView, field.window?.firstResponder === editor else { return nil }
+        return editor
+    }
+
+    /// The field's editor, taken back and ready to go on at the end when another window had it.
+    private func typing(in field: NSTextField) throws -> NSTextView {
+        if let editor = editor(of: field) { return editor }
+        try #require(field.window?.makeFirstResponder(field) == true)
+        let editor = try #require(editor(of: field))
+        editor.setSelectedRange(NSRange(location: (editor.string as NSString).length, length: 0))
+        return editor
+    }
+
+    private func type(_ words: String, in field: NSTextField) throws {
+        let editor = try typing(in: field)
+        editor.insertText(words, replacementRange: editor.selectedRange())
     }
 
     private func opened(_ sender: Sender) -> NSWindow { opened(Form(sender: sender).ouroToaster()) }
@@ -115,12 +141,12 @@ import Testing
         return (window.contentView.map { all($0) } ?? []).sorted { $0.convert($0.bounds, to: nil).minY > $1.convert($1.bounds, to: nil).minY }
     }
 
-    private func until(_ holds: () -> Bool) async throws -> Bool {
+    private func until(_ holds: () throws -> Bool) async throws -> Bool {
         for _ in 0..<100 {
-            if holds() { return true }
+            if try holds() { return true }
             try await Task.sleep(for: .milliseconds(50))
         }
-        return holds()
+        return try holds()
     }
 }
 #endif

@@ -734,7 +734,8 @@ final class ComponentClaimTests: XCTestCase {
         add(shot)
     }
 
-    /// Whether the toast with these words is wholly on the sheet, or, with less room than that above `field`, fills it.
+    /// Whether the toast with these words is wholly on the sheet, or, with less room than that above `field`, fills it
+    /// down to the field's label, which stays in sight with its box where both fit.
     private func checkToastShows(_ words: String, above field: XCUIElement, in app: XCUIApplication, _ name: String) {
         // One toast alone goes by the region's name, and several by their own.
         func named(_ identifier: String) -> XCUIElement {
@@ -746,7 +747,8 @@ final class ComponentClaimTests: XCTestCase {
         XCTAssertTrue(Self.waitUntil(3) {
             let frame = toast.frame
             if frame.height + 24 <= field.frame.minY - top() { return frame.minY >= top() - 1 }
-            return frame.maxY >= field.frame.minY - 40
+            // The label is a line of text, no taller than the box, and the gaps around it come to 24 points.
+            return frame.maxY >= field.frame.minY - field.frame.height - 24
         }, "\(name): the toast at \(toast.frame) is out of sight, with the sheet from \(top()) and the field at \(field.frame)")
     }
 

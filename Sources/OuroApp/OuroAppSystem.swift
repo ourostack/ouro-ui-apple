@@ -74,7 +74,7 @@ import UIKit
         let wasLeft = below?.viewIfLoaded?.window == nil
         let isWindowClosed = window?.windowScene.map { $0.activationState == .unattached } ?? true
         if hasCome {
-            hasGone = presenter == nil || isWindowClosed
+            hasGone = presenter == nil || isWindowClosed || wentWithBelow
         } else if isWindowClosed || wasLeft || ContinuousClock.now >= comesBy {
             hasGone = true
             said = .failure(.refused)
@@ -83,6 +83,14 @@ import UIKit
     }
 
     var neverCame: Bool { hasGone && !hasCome }
+
+    /// The app closed what it was over, and that took it along. The two can still name each other then, so neither says that it has gone.
+    private var wentWithBelow: Bool {
+        guard controller.viewIfLoaded?.window == nil else { return false }
+        var shown = window?.rootViewController
+        while let next = shown, next !== below { shown = next.presentedViewController }
+        return shown == nil
+    }
 
     /// The share sheet can go first and leave up the page of what was picked, which says what came of it when it goes.
     private var presenter: UIViewController? {
@@ -127,14 +135,16 @@ final class OuroAppSharePage: OuroAppControllerPage<UIActivityViewController>, U
     }
 
     /// `completed` is true for Copy and Save to Files too, so it never means sent. The sheet can speak more than once: closing it after
-    /// something was done with the words doesn't undo that.
+    /// something was done with the words, or failed, doesn't undo that.
     func heard(completed: Bool, _ error: (any Error)?) {
         if completed {
             said = .success("unknown")
         } else if case .success("unknown") = said {
             return
-        } else {
-            said = error == nil ? .success("closed") : .failure(.refused)
+        } else if error != nil {
+            said = .failure(.refused)
+        } else if said == nil {
+            said = .success("closed")
         }
     }
 

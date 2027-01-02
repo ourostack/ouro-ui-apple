@@ -274,7 +274,8 @@ import MessageUI
 
         page = try await open(pages, system)
         page.controller.completionWithItemsHandler?(.mail, false, nil, CocoaError(.fileNoSuchFile))
-        #expect(try await end(page) == .failed(.refused))
+        let failed = try await end(page)
+        #expect(failed == .failed(.refused))
 
         page = try await open(pages, system)
         page.controller.completionWithItemsHandler = nil
@@ -330,19 +331,16 @@ import MessageUI
 
     /// As when a press shares and closes the app's own sheet it was in.
     @Test func aSheetEndsWhenWhatItWasToOpenOverGoesFirst() async throws {
-        let system = RealSystem(OuroScreenPlaces()), first = try await open(OuroAppPages(system: system), system)
-        let below = try #require(first.below), own = UIViewController()
-        #expect(try await end(first) != nil)
-        below.present(own, animated: false)
-        try await until("the app's sheet") { own.viewIfLoaded?.window != nil && !own.isBeingPresented }
-        let page = try #require(system.share(text: "Join me", url: nil, subject: nil) as? OuroAppSharePage)
-        #expect(page.below === own)
-        page.comesBy = .now + .seconds(600)
-        try await until("the sheet to go") {
-            // The system ignores this while a sheet is on its way in or out.
-            if let top = own.presentedViewController ?? below.presentedViewController, !top.isBeingPresented, !top.isBeingDismissed { below.dismiss(animated: false) }
-            return !page.isOpen && below.presentedViewController == nil
-        }
+        let (page, below) = try await sheetOverTheAppsOwn()
+        try await closeBoth(page, below)
+    }
+
+    /// As when the app closes its own sheet by itself, while the person is looking at what they share from it.
+    @Test func aSheetEndsWhenWhatItIsOverIsClosed() async throws {
+        let (page, below) = try await sheetOverTheAppsOwn()
+        try await until("the sheet on the screen") { page.controller.viewIfLoaded?.window != nil && !page.controller.isBeingPresented }
+        #expect(page.isOpen)
+        try await closeBoth(page, below)
     }
 
     /// The system only logs that it won't open a second page over the same one.
@@ -387,6 +385,41 @@ import MessageUI
         #expect(ending.answer == nil)
         if cancelled { job.cancel() }
         return page
+    }
+
+    /// A share over a sheet of the app's own, and what that one is over.
+    private func sheetOverTheAppsOwn() async throws -> (OuroAppSharePage, UIViewController) {
+        let system = RealSystem(OuroScreenPlaces()), first = try await open(OuroAppPages(system: system), system)
+        let below = try #require(first.below), own = UIViewController()
+        #expect(try await end(first) != nil)
+        below.present(own, animated: false)
+        try await until("the app's sheet") { own.viewIfLoaded?.window != nil && !own.isBeingPresented }
+        let page = try #require(system.share(text: "Join me", url: nil, subject: nil) as? OuroAppSharePage)
+        #expect(page.below === own)
+        page.comesBy = .now + .seconds(600)
+        return (page, below)
+    }
+
+    private func closeBoth(_ page: OuroAppSharePage, _ below: UIViewController) async throws {
+        do {
+            try await until("both sheets to go") {
+                // The system ignores this while a sheet is on its way in or out.
+                if let own = below.presentedViewController {
+                    let top = own.presentedViewController ?? own
+                    if !top.isBeingPresented, !top.isBeingDismissed { below.dismiss(animated: false) }
+                }
+                return !page.isOpen && below.presentedViewController == nil
+            }
+        } catch {
+            let sheet = page.controller, own = page.below
+            Issue.record("""
+                open \(page.isOpen), presenting \(String(describing: sheet.presentingViewController)), in a window \(sheet.viewIfLoaded?.window != nil), \
+                coming \(sheet.isBeingPresented), going \(sheet.isBeingDismissed); the app's sheet: still up \(below.presentedViewController != nil), \
+                in a window \(own?.viewIfLoaded?.window != nil), under \(String(describing: own?.presentedViewController)), \
+                coming \(own?.isBeingPresented == true), going \(own?.isBeingDismissed == true)
+                """)
+            throw error
+        }
     }
 
     /// The person closes it.

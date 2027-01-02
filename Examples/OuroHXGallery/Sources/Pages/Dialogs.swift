@@ -35,7 +35,7 @@ struct DialogsPage: View {
 /// #894's tests: `-rootDialog long` opens one with a field and more words than a phone on its side has room for,
 /// `short` the same with one line, and `confirm` a question. `nested` has a button that asks a short question over the
 /// dialog, `nestedLong` one low in a long dialog that asks a long question, `editor` a field of many lines in a dialog
-/// that fits, and `sheet` the question over a sheet 280 points tall. `ouroSheet` asks it from inside a short Ouro sheet, and `sheetNote` has a button
+/// that fits, `sheet` the question over a sheet 280 points tall, and `cover` over a full-screen cover. `ouroSheet` asks it from inside a short Ouro sheet, and `sheetNote` has a button
 /// near the top of a long Ouro sheet that opens a dialog with a field and an editor, and a field
 /// at its end beside a button that asks a question and sends a toast two seconds later.
 /// `shortPanel` and `confirmPanel` draw what `short` and `confirm` present with nothing to limit it, to compare them with. `-rootDialogToasts 2` sends that many toasts first, two seconds ahead, and `-rootDialogLateToast 8` one
@@ -46,6 +46,7 @@ struct RootDialogs: ViewModifier {
     @State private var confirming = false
     @State private var deleting = false
     @State private var sheet = false
+    @State private var cover = false
     @State private var ouroSheet = false
     @State private var noteSheet = false
     @State private var noting = false
@@ -119,6 +120,16 @@ struct RootDialogs: ViewModifier {
                         .presentationDetents([.height(280)])
                         .interactiveDismissDisabled()
                 }
+                #if os(iOS)
+                .fullScreenCover(isPresented: $cover) {
+                    Color.clear
+                        .ouroConfirmDialog("Delete this cookbook?", isPresented: $asking, description: Self.shares, confirmLabel: "Delete", tone: .destructive) {
+                            answer = "Deleted"
+                            cover = false
+                        }
+                        .task { asking = true }
+                }
+                #endif
                 .ouroSheet(isPresented: $noteSheet, title: "Recipe") {
                     VStack(alignment: .leading, spacing: 12) {
                         OuroButton("Edit") { noting = true }
@@ -159,7 +170,7 @@ struct RootDialogs: ViewModifier {
                     let toasts = UserDefaults.standard.integer(forKey: "rootDialogToasts")
                     for name in ["Soup moved", "Stew moved", "Recipe moved"].suffix(toasts) { toast(name, action: OuroToastAction("Undo") {}) }
                     if toasts > 0 { try? await Task.sleep(for: .seconds(2)) }
-                    if kind == "sheet" { sheet = true } else if kind == "ouroSheet" { ouroSheet = true } else if kind == "sheetNote" { noteSheet = true } else if kind.hasSuffix("Panel") {} else if kind == "confirm" { confirming = true } else { editing = true }
+                    if kind == "sheet" { sheet = true } else if kind == "cover" { cover = true } else if kind == "ouroSheet" { ouroSheet = true } else if kind == "sheetNote" { noteSheet = true } else if kind.hasSuffix("Panel") {} else if kind == "confirm" { confirming = true } else { editing = true }
                     let late = UserDefaults.standard.integer(forKey: "rootDialogLateToast")
                     if late > 0 {
                         // However long it takes to reach the field, the toast comes with the keyboard up.

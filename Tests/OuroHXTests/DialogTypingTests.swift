@@ -91,6 +91,31 @@ extension ReplayKitTests {
         await stage.close()
     }
 
+    /// Content with no height of its own, such as a list, fills the room a dialog has, as it did before dialogs scrolled.
+    @Test func contentWithNoHeightOfItsOwnFillsADialog() async throws {
+        #expect(try await height(ofFillerIn: { $0 }) > 300)
+        // Within half a point, for rounding.
+        #expect(abs(try await height(ofFillerIn: { AnyView($0.frame(maxHeight: 200)) }) - 200) < 0.5)
+    }
+
+    private func height(ofFillerIn frame: @escaping (AnyView) -> AnyView) async throws -> CGFloat {
+        try await ReplayWindow.runEvents()
+        final class Seen { var height: CGFloat = 0 }
+        let seen = Seen()
+        let page = Color.clear.ouroDialog("Choose a cookbook", isPresented: .constant(true)) {
+            frame(AnyView(Color.clear.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { seen.height = $0 }))
+        } actions: {
+            OuroButton("Save") {}
+        }
+        let stage = ReplayWindow(page, size: CGSize(width: 500, height: 600))
+        do { try await settle() } catch {
+            await stage.close()
+            throw error
+        }
+        await stage.close()
+        return seen.height
+    }
+
     private func typing(in field: Field, _ body: (TypingStage) async throws -> Void) async throws {
         try await ReplayWindow.runEvents()
         let app = TypingPage.App()

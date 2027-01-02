@@ -68,6 +68,13 @@ public enum OuroDialogMetrics {
         header + (content > 0 ? content + spacing : 0) + spacing + actions + 2 * padding
     }
 
+    /// What its room leaves the content, which a list, an editor or a drawing with no height of its own fills; nil until
+    /// that is known.
+    static func space(header: CGFloat, actions: CGFloat, room: CGFloat) -> CGFloat? {
+        guard header > 0, room > 0 else { return nil }
+        return max(leastContent, (room - height(header: header, content: 0, actions: actions) - spacing).rounded(.down))
+    }
+
     /// The least height of the area a dialog is presented over for that area to limit it. One presented over something
     /// smaller, such as a row or a button, is centred there at its own height.
     static let leastArea: CGFloat = 300
@@ -148,6 +155,8 @@ public struct OuroDialog<Content: View, Actions: View>: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// The most the panel can take, 0 until it is measured or while nothing limits it.
     @State private var room: CGFloat = 0
+    @State private var headerHeight: CGFloat = 0
+    @State private var actionsHeight: CGFloat = 0
     #if os(iOS) || os(visionOS)
     @State private var scrollHost = OuroDialogScrollHost()
     #endif
@@ -247,11 +256,14 @@ public struct OuroDialog<Content: View, Actions: View>: View {
             OuroDialogScroll {
                 OuroDialogStack(room: room > 0 ? room : nil, accessibilitySize: typeSize.isAccessibilitySize) {
                     header(palette)
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { headerHeight = $0 }
                     if Content.self != EmptyView.self {
                         // Its edges reach past the words, so nothing at the content's own edge, such as a focus ring, is cut.
                         OuroDialogScroll {
-                            VStack(alignment: .leading, spacing: OuroDialogMetrics.spacing) { content }
-                                .frame(maxWidth: .infinity, alignment: .leading)
+                            OuroDialogFill(space: OuroDialogMetrics.space(header: headerHeight, actions: actionsHeight, room: room)) {
+                                VStack(alignment: .leading, spacing: OuroDialogMetrics.spacing) { content }
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                            }
                                 .padding(.horizontal, OuroDialogMetrics.padding)
                                 .padding(.vertical, OuroDialogMetrics.spacing / 2)
                         }
@@ -259,6 +271,7 @@ public struct OuroDialog<Content: View, Actions: View>: View {
                         .padding(.vertical, -OuroDialogMetrics.spacing / 2)
                     }
                     actionRow
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { actionsHeight = $0 }
                 }
                 .multilineTextAlignment(.leading)
                 .padding(OuroDialogMetrics.padding)
@@ -365,6 +378,24 @@ private struct OuroDialogScroll<Content: View>: View {
             // Shows there is more, as the dialog opens.
             .scrollIndicatorsFlash(trigger: scrolls)
             .onScrollGeometryChange(for: Bool.self) { $0.contentSize.height > $0.containerSize.height + 0.5 } action: { scrolls = $1 }
+    }
+}
+
+/// As tall as the content in it, or as much of `space` as content with no height of its own, such as a `List`, takes: a
+/// scroll view offers no height, and would leave that content almost none.
+private struct OuroDialogFill: Layout {
+    let space: CGFloat?
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let own = subviews[0].sizeThatFits(ProposedViewSize(width: proposal.width, height: nil))
+        guard let space, own.height < space else { return own }
+        return CGSize(width: own.width, height: max(own.height, subviews[0].sizeThatFits(ProposedViewSize(width: proposal.width, height: space)).height))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let own = subviews[0].sizeThatFits(ProposedViewSize(width: bounds.width, height: nil)).height
+        // Words get no height to keep to, which a rounded one could cut short.
+        subviews[0].place(at: bounds.origin, proposal: ProposedViewSize(width: bounds.width, height: bounds.height > own + 1 ? bounds.height : nil))
     }
 }
 
@@ -632,6 +663,8 @@ private struct OuroDialogPresenter<Dialog: View>: ViewModifier {
     @State private var scrimHeight: CGFloat = 0
     /// The height of the sheet, the screen or the window the scrim is in.
     @State private var wholeHeight: CGFloat?
+    /// Which sheet, screen or window that is.
+    @State private var place: ObjectIdentifier?
     /// The dialogs presented inside this one.
     @State private var layers = OuroDialogLayers()
     /// The dialog or the sheet around this one.
@@ -643,7 +676,11 @@ private struct OuroDialogPresenter<Dialog: View>: ViewModifier {
     private var lifts: Bool { around?.reached[id] != nil }
     private var limits: Bool { (lifts && around?.limited == true) || OuroDialogMetrics.limits(scrim: max(area.height, scrimHeight), whole: wholeHeight) }
     /// How far down the area the toasts over this dialog reach, before they move up for it.
-    private var toasts: CGFloat? { toastModel?.reach(of: toastHost).map { $0 - area.minY } }
+    private var toasts: CGFloat? {
+        // A system sheet or a full-screen cover hides the root's toasts.
+        if toastHost == nil, let place, let root = toastModel?.rootPlace, place != root { return nil }
+        return toastModel?.reach(of: toastHost).map { $0 - area.minY }
+    }
     private var toastLift: CGFloat {
         isPresented && limits ? OuroDialogMetrics.toastLift(toasts: toasts, area: area.height, accessibilitySize: typeSize.isAccessibilitySize) : 0
     }
@@ -687,7 +724,7 @@ private struct OuroDialogPresenter<Dialog: View>: ViewModifier {
             Color.black.opacity(OuroDialogMetrics.scrimOpacity(scheme: scheme))
                 // Measured before it leaves the safe area: outside that, it reads as only the part the keyboard leaves.
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { scrimHeight = $0 }
-                .background { OuroDialogWhole { wholeHeight = $0 }.accessibilityHidden(true) }
+                .background { OuroDialogWhole { wholeHeight = $0; place = $1 }.accessibilityHidden(true) }
                 .ignoresSafeArea()
                 .contentShape(Rectangle())
                 .onTapGesture { if dismissOnOutsidePress { close(.outsidePress) } }
@@ -737,7 +774,7 @@ extension View {
     /// `dismissOnOutsidePress` is false. Put it on your app's root view so the scrim covers the screen; one presented from inside
     /// another dialog covers that dialog's screen wherever you put it, and one from inside an Ouro sheet covers that sheet. A dialog taller than
     /// the screen, or than what the keyboard leaves of it, scrolls its content between the title and the actions, or all of
-    /// itself at the accessibility text sizes, so give content that fills its space, such as a `List`, a height. It moves
+    /// itself at the accessibility text sizes. Content with no height of its own, such as a `List`, fills the room there is. It moves
     /// below any toast that would cover it. For a
     /// question that only needs yes or no, use ``ouroConfirmDialog(_:isPresented:description:confirmLabel:cancelLabel:tone:onConfirm:)``.
     public func ouroDialog<Content: View, Actions: View>(
@@ -798,16 +835,16 @@ extension View {
     }
 }
 
-/// Says how tall the sheet, the screen or the window around it is, again each time it is laid out.
-private struct OuroDialogWhole {
-    let changed: @MainActor (CGFloat) -> Void
+/// Says how tall the sheet, the screen or the window around it is, and which one, again each time it is laid out.
+struct OuroDialogWhole {
+    let changed: @MainActor (CGFloat, ObjectIdentifier) -> Void
 }
 
 #if canImport(UIKit)
 extension OuroDialogWhole: UIViewRepresentable {
     final class Reader: UIView {
-        var changed: (@MainActor (CGFloat) -> Void)?
-        private var last: CGFloat?
+        var changed: (@MainActor (CGFloat, ObjectIdentifier) -> Void)?
+        private var last: (height: CGFloat, place: ObjectIdentifier)?
 
         override func didMoveToWindow() { super.didMoveToWindow(); setNeedsLayout() }
         override func layoutSubviews() {
@@ -815,10 +852,14 @@ extension OuroDialogWhole: UIViewRepresentable {
             guard window != nil else { return }
             var above = next
             while let found = above, !(found is UIViewController) { above = found.next }
-            guard let height = (above as? UIViewController)?.viewIfLoaded?.bounds.height, height != last else { return }
-            last = height
+            guard let nearest = above as? UIViewController, let height = nearest.viewIfLoaded?.bounds.height else { return }
+            var presented = nearest
+            while let parent = presented.parent { presented = parent }
+            let place = ObjectIdentifier(presented)
+            guard last.map({ $0 != (height, place) }) ?? true else { return }
+            last = (height, place)
             // Not during the layout this is part of.
-            Task { [weak self] in self?.changed?(height) }
+            Task { [weak self] in self?.changed?(height, place) }
         }
     }
 
@@ -833,16 +874,18 @@ extension OuroDialogWhole: UIViewRepresentable {
 #elseif os(macOS)
 extension OuroDialogWhole: NSViewRepresentable {
     final class Reader: NSView {
-        var changed: (@MainActor (CGFloat) -> Void)?
-        private var last: CGFloat?
+        var changed: (@MainActor (CGFloat, ObjectIdentifier) -> Void)?
+        private var last: (height: CGFloat, place: ObjectIdentifier)?
 
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
         override func viewDidMoveToWindow() { super.viewDidMoveToWindow(); needsLayout = true }
         override func layout() {
             super.layout()
-            guard let height = window?.contentView?.bounds.height, height != last else { return }
-            last = height
-            Task { [weak self] in self?.changed?(height) }
+            guard let window, let height = window.contentView?.bounds.height else { return }
+            let place = ObjectIdentifier(window)
+            guard last.map({ $0 != (height, place) }) ?? true else { return }
+            last = (height, place)
+            Task { [weak self] in self?.changed?(height, place) }
         }
     }
 

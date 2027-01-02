@@ -383,6 +383,8 @@ final class OuroToastModel {
 
     /// How far down the screen the toasts reach, gaps included, and which host draws them; nil when none shows.
     private var reached: (host: UUID?, bottom: CGFloat)?
+    /// The screen or the window the root's toasts are drawn in, which a system sheet or a full-screen cover hides.
+    var rootPlace: ObjectIdentifier?
     /// How far the dialogs open under each host ask its toasts to move up.
     private var lifts: [UUID: (host: UUID?, height: CGFloat)] = [:]
 
@@ -477,6 +479,7 @@ struct OuroToastHost: ViewModifier {
             let room = self.room(model)
             content
                 .environment(\.ouroToastHost, host)
+                .background { if isRoot { OuroDialogWhole { model.rootPlace = $1 }.allowsHitTesting(false).accessibilityHidden(true) } }
                 .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { top = $0 }
                 .overlay(alignment: .top) {
                     if model.hosts(host) {

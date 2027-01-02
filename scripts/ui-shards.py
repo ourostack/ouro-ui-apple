@@ -134,6 +134,7 @@ SUITES = {
                           "TallDialogTests/testAToastThatComesWhileADialogIsOpen": 150.0,  # ~
                           "TallDialogTests/testASheetsFieldStaysInSightAfterAQuestionAndAToast": 70.0,  # ~
                           "TallDialogTests/testADialogThatFitsLooksAsItsPanelDoes": 70.0,  # ~
+                          "TallDialogTests/testAToastBehindACoverTakesNoRoom": 40.0,  # ~
                           "TallDialogTests/testAConfirmationInsideADialogAnswers": 23.0,
                           "TallDialogTests/testADialogThatFitsIsOnlyAsTallAsItsParts": 18.0,
                           "TallDialogTests/testAnEditorInADialogThatFitsScrolls": 11.0},

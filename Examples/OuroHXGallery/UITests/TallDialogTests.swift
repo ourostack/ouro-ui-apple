@@ -299,6 +299,18 @@ final class TallDialogTests: XCTestCase {
         }
     }
 
+    /// A toast that a full-screen cover hides takes no room from a dialog over that cover.
+    func testAToastBehindACoverTakesNoRoom() {
+        let tops = [0, 1].map { toasts in
+            let app = launch("cover", size: Self.largest, sideways: true, toasts: toasts)
+            let top = app.staticTexts["Delete this cookbook?"].firstMatch.frame.minY
+            attach(app, "confirm over a cover, \(toasts) toasts, largest, sideways")
+            app.terminate()
+            return top
+        }
+        XCTAssertEqual(tops[0], tops[1], accuracy: 1, "the dialog moved for a toast nobody can see")
+    }
+
     // MARK: Helpers
 
     private var lastDrag = CGPoint.zero
@@ -313,7 +325,7 @@ final class TallDialogTests: XCTestCase {
         app.launchArguments = ["-theme", "pearl", "-page", "dialogs", "-open", "0", "-scheme", "light", "-rootDialog", kind, "-rootDialogToasts", "\(toasts)", "-rootDialogLateToast", "\(late)", "-rootDialogTallToast", tallToast ? "YES" : "NO"]
         if let size { app.launchArguments += ["-UIPreferredContentSizeCategoryName", size] }
         app.launch()
-        XCTAssertTrue(app.buttons[["confirm", "confirmPanel", "sheet", "ouroSheet"].contains(kind) ? "Cancel" : "Close"].firstMatch.waitForExistence(timeout: 30), "the dialog never opened")
+        XCTAssertTrue(app.buttons[["confirm", "confirmPanel", "sheet", "cover", "ouroSheet"].contains(kind) ? "Cancel" : "Close"].firstMatch.waitForExistence(timeout: 30), "the dialog never opened")
         XCTAssertTrue(waitUntil(10) { let window = app.windows.firstMatch.frame; return (window.width > window.height) == sideways }, "the device never turned")
         sleep(1)
         return app

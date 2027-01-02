@@ -34,6 +34,22 @@ import Testing
         await host.close()
     }
 
+    /// Nobody answers once the host has gone, and a page's spinner would turn for good.
+    @Test @MainActor func aHostThatGoesEndsEveryWait() async throws {
+        let place = try TestPlace()
+        var host: OuroAppHost? = OuroAppHost(store: place.store, rules: AnyScreen()) { _ in OuroAppReply() }
+        let answers = try #require(host?.answers)
+        var (isSent, isOver) = (false, false)
+        Task {
+            await answers.answer(to: "page") { isSent = true }
+            isOver = true
+        }
+        try await until("the wait") { isSent }
+        #expect(!isOver)
+        host = nil
+        try await until("the end of it") { isOver }
+    }
+
     @Test func aSecondHostWaitsAndWhatItWasOpenedForArrives() async throws {
         let place = try TestPlace()
         let first = TestHost(place), second = TestHost(place)

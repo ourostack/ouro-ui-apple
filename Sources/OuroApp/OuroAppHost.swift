@@ -65,7 +65,10 @@ public final class OuroAppHost {
 
     // The engine closes in good order and keeps itself until its last save has landed. Until then it still has to hear that the app
     // goes to the background or ends.
-    deinit { engine.close { [watching] in _ = watching } }
+    deinit {
+        engine.close { [watching] in _ = watching }
+        answers.settleAll()
+    }
 
     /// Opens the host where no screen shows, as for work the system wakes the app for. Leave that work with ``OuroAppStore/leaveErrand(_:)``
     /// first. In the background it returns once the system has been asked for time.

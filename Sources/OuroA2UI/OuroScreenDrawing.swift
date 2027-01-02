@@ -141,6 +141,8 @@ struct OuroScreenNodeView: View {
                 .modifier(OuroPageRow(id: bytes(node.id)))
         } else if node.component == "Screen.Page" {
             OuroScreenPage(node: node, pen: pen) { OuroScreenChildren(nodes: node.children, pen: pen, focus: focus, spoken: spoken) }
+                // Another page starts at its own top, with no spinner left from the last one.
+                .id(bytes(node.id))
         } else {
             shown
                 .modifier(A2UILabel(label: node.props["@label"]?.string))

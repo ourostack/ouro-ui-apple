@@ -1,3 +1,4 @@
+import OuroA2UI
 @testable import OuroHX
 import SwiftUI
 import Testing
@@ -109,6 +110,41 @@ import Testing
     }
 
     private func scroll(in view: NSView) -> NSScrollView? { (view as? NSScrollView) ?? view.subviews.lazy.compactMap { scroll(in: $0) }.first }
+
+    @MainActor @Observable final class Screens { var tree = Screens.page("home")
+        static func page(_ id: String) -> ComposedNode {
+            ComposedNode(id: id, component: "Screen.Page", props: ["title": .string(id)], children: (0..<60).map {
+                ComposedNode(id: "\(id)-\($0)", component: "Text", props: ["text": .string("\(id) \($0)")])
+            })
+        }
+    }
+    struct Screen: View {
+        let screens: Screens
+        var body: some View { OuroScreen(screens.tree, onEvent: { _ in screens.tree }, onProblems: { Issue.record("\($0)") }) }
+    }
+
+    /// A row pressed far down can open another page, which has to start at its own top.
+    @Test func anotherPageStartsAtItsTop() async throws {
+        let screens = Screens()
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 360, height: 400), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = NSHostingView(rootView: Screen(screens: screens).ouroTheme(.pearl))
+        window.alphaValue = 0 // nobody needs to see it
+        window.orderBack(nil)
+        defer { window.close() }
+        func top() -> CGFloat? { window.contentView.flatMap(scroll)?.contentView.bounds.minY }
+
+        for _ in 0..<100 where top() == nil { try await Task.sleep(for: .milliseconds(20)) }
+        try await Task.sleep(for: .milliseconds(200))
+        let page = try #require(window.contentView.flatMap(scroll))
+        page.contentView.scroll(to: CGPoint(x: 0, y: 500))
+        page.reflectScrolledClipView(page.contentView)
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(top() == 500)
+        screens.tree = Screens.page("settings")
+        for _ in 0..<100 where top() != 0 { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(top() == 0)
+    }
 
     /// The page on a real window, where rows come in above what somebody reads.
     @Test(arguments: [CGFloat(0), 730]) func rowsThatComeInAboveMoveNothingThatSomeoneReads(_ start: CGFloat) async throws {

@@ -348,7 +348,8 @@ private struct OuroPageAction: ViewModifier {
     let perform: @MainActor () -> Void
 
     func body(content: Content) -> some View {
-        if let name { content.accessibilityAction(named: Text(name)) { perform() } } else { content }
+        // The condition is inside, so the page keeps its place when an app starts or stops offering a refresh.
+        content.accessibilityActions { if let name { Button(name, action: perform) } }
     }
 }
 

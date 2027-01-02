@@ -68,6 +68,26 @@ extension ComponentClaimTests {
         XCTAssertFalse(shows("Opening the pantry", in: app, within: 4), "an action that is off opened the row")
     }
 
+    /// Rows in colours of the app's own (#913), attached in light, dark and the largest text size as `items-filled-<which>`.
+    /// A tap presses the row, and one on its button does only that.
+    func testRowsInTheAppsOwnColours() {
+        for (name, scheme, size) in [("light", "light", nil), ("dark", "dark", nil), ("largest", "light", Self.largest)] as [(String, String, String?)] {
+            let app = launch("items", size: size, scheme: scheme, extra: ["-demo", "filled"])
+            XCTAssertTrue(app.buttons["Maya"].waitForExistence(timeout: 10), "\(name): no filled row")
+            let shot = XCTAttachment(screenshot: app.screenshot())
+            shot.name = "items-filled-\(name)"
+            shot.lifetime = .keepAlways
+            add(shot)
+            let react = app.buttons["React"]
+            XCTAssertGreaterThanOrEqual(min(react.frame.width, react.frame.height), 43.5, "\(name): the row's button is too small to hit")
+            react.tap()
+            XCTAssertTrue(shows("Reacted to Maya", in: app), "\(name): the button on the filled row did nothing")
+            XCTAssertFalse(shows("Opening Maya", in: app, within: 2), "\(name): the row's button opened the row too")
+            app.buttons["Maya"].tap()
+            XCTAssertTrue(shows("Opening Maya", in: app), "\(name): a tap on the filled row didn't press it")
+        }
+    }
+
     /// A tap below the screen's edge presses nothing, and the test for an action that is off would pass on it.
     private func scroll(to element: XCUIElement, in app: XCUIApplication) {
         let bottom = app.windows.firstMatch.frame.maxY - 60

@@ -877,12 +877,12 @@ public struct OuroItemGroup<Content: View>: View {
             ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
                 row.modifier(OuroItemPosition(words: ordered ? OuroItemMetrics.position(index, of: rows.count) : nil))
                     .padding(.horizontal, fillsWidth(row) ? 0 : frameInset + (row.containerValues.ouroItemIsPressable == false ? inset : 0))
-                    .modifier(OuroItemGroupCorners(shape: shape, isClipped: variant == .outline && fillsWidth(row), isFirst: index == 0, isLast: index == rows.count - 1))
+                    .modifier(OuroItemGroupCorners(shape: shape, isFramed: variant == .outline, isFilled: fillsWidth(row), isFirst: index == 0, isLast: index == rows.count - 1))
                 if index < rows.count - 1, hasLine(between: row, and: rows[index + 1]) {
                     Rectangle()
                         .fill(Color(palette.line))
                         .frame(height: width)
-                        .padding(.horizontal, frameInset)
+                        .padding(.horizontal, fillsWidth(row) || fillsWidth(rows[index + 1]) ? 0 : frameInset)
                         .accessibilityHidden(true)
                 }
             }
@@ -898,12 +898,17 @@ public struct OuroItemGroup<Content: View>: View {
 /// Cuts a filled row at the top or the bottom of an outlined group to the group's corners, and leaves the others alone.
 private struct OuroItemGroupCorners: ViewModifier {
     let shape: RoundedRectangle
-    let isClipped: Bool
+    let isFramed: Bool
+    let isFilled: Bool
     let isFirst: Bool
     let isLast: Bool
 
-    func body(content: Content) -> some View {
-        content.clipShape(OuroItemGroupCut(radius: shape.cornerSize.width, top: isClipped && isFirst, bottom: isClipped && isLast))
+    @ViewBuilder func body(content: Content) -> some View {
+        if isFramed {
+            content.clipShape(OuroItemGroupCut(radius: shape.cornerSize.width, top: isFilled && isFirst, bottom: isFilled && isLast))
+        } else {
+            content
+        }
     }
 }
 

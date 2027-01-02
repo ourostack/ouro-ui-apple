@@ -179,6 +179,29 @@ import Testing
         }
     }
 
+    /// Rows in a colour of the app's own, core's cases `filled` and `filled-with-card`: one light and one dark colour, the same
+    /// in every mode, with what swaps the two and what swaps them back.
+    @Test(arguments: Mode.allCases) func itemFilled(_ mode: Mode) throws {
+        try check("itemFilled", mode) {
+            OuroItemGroup("Friends", variant: .plain) {
+                OuroItem("Maya", description: "6 minutes ago", fill: "#4eac63", mediaSize: .icon) { Text("🐸") } actions: {
+                    OuroButton(name: "React", variant: .soft, shape: .pill) {} label: { Image(systemName: "face.smiling") }
+                }
+                OuroItem("Leo", description: "2 hours ago", systemImage: "leaf", fill: "#51554d") {
+                    OuroCard(size: .sm) {
+                        Text("Best soup this week.")
+                        HStack(spacing: 8) {
+                            OuroBadge("New")
+                            OuroButton("Like", variant: .outline, size: .sm) {}
+                        }
+                    }
+                } actions: {
+                    OuroButton("Cook", variant: .outline, size: .sm) {}
+                }
+            }
+        }
+    }
+
     /// Every size, every presence, the three shapes and colours, and one loading.
     @Test(arguments: Mode.allCases) func avatar(_ mode: Mode) throws {
         try check("avatar", mode) {

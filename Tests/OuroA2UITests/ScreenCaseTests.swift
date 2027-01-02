@@ -69,7 +69,7 @@ import Testing
 
     /// How many this kit ran when it last gained a part. A newer core can only add to them.
     @Test func noCaseIsLost() {
-        #expect(Self.trees.count >= 32)
+        #expect(Self.trees.count >= 37)
         #expect(Self.events.count >= 69)
         #expect(Self.cases("catalogs").count >= 4)
         #expect(Self.cases("fills").count >= 12)

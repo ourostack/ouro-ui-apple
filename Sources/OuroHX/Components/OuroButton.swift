@@ -704,8 +704,6 @@ struct WordsRoom {
     }
 }
 
-/// A capsule at the height it is drawn: ends of ``OuroButtonMetrics/pillRadius(height:)``, drawn as a squircle
-/// (`.continuous`) like every Ouro corner.
 /// A shape drawn past its frame at each side.
 struct OuroReaching: Shape {
     let shape: AnyShape
@@ -714,6 +712,8 @@ struct OuroReaching: Shape {
     func path(in rect: CGRect) -> Path { shape.path(in: rect.insetBy(dx: -sides, dy: 0)) }
 }
 
+/// A capsule at the height it is drawn: ends of ``OuroButtonMetrics/pillRadius(height:)``, drawn as a squircle
+/// (`.continuous`) like every Ouro corner.
 struct PillShape: Shape {
     var words: WordsRoom?
 

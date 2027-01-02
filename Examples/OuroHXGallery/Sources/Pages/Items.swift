@@ -9,12 +9,14 @@ final class ItemsGalleryPage: GalleryComponentPage {
 }
 
 /// Rows as an app uses them: a divided group with an icon tile, a picture, actions, content and a pressable row, an
-/// outlined row on its own, an ordered group and an empty one.
+/// outlined row on its own, an ordered group, an empty one, and rows in colours of the app's own. `-demo filled` puts
+/// those first.
 struct ItemsPage: View {
     @Environment(\.ouroToast) private var toast
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
+            if filledFirst { filled }
             OuroItemGroup("Recipes") {
                 OuroItem("Braised short ribs", description: "3 hours, serves six", systemImage: "flame") {
                     OuroBadge("New", tone: .primary, variant: .soft)
@@ -58,6 +60,27 @@ struct ItemsPage: View {
                 OuroItem("Add the stock and simmer", size: .sm)
             }
             OuroItemGroup("Cookbooks", empty: "No cookbooks yet.") {}
+            if !filledFirst { filled }
+        }
+    }
+
+    private var filledFirst: Bool { UserDefaults.standard.string(forKey: "demo") == "filled" }
+
+    /// The same colours in light and dark: the words are black on the first and white on the second, and a surface swaps the two.
+    private var filled: some View {
+        OuroItemGroup("Friends", variant: .plain) {
+            OuroItem("Maya", description: "6 minutes ago", fill: "#4eac63", mediaSize: .icon, onPress: { toast("Opening Maya") }) {
+                Text("🐸")
+            } actions: {
+                OuroButton(name: "React", variant: .soft, shape: .pill) { toast("Reacted to Maya") } label: { Image(systemName: "face.smiling") }
+            }
+            OuroItem("Leo", description: "2 hours ago", systemImage: "leaf", fill: "#51554d") {
+                OuroCard(size: .sm) {
+                    Text("Best ramen this week.")
+                    OuroBadge("Spicy")
+                    OuroButton("Cheer", variant: .outline, size: .sm) { toast("Cheered Leo") }
+                }
+            } actions: { EmptyView() }
         }
     }
 }

@@ -36,6 +36,13 @@ package struct OuroScreenDrawing: View {
         self.send = send
     }
 
+    /// As it was in 1.29: the check of the public API counts `package` declarations too, and a release waits for it.
+    @available(*, deprecated, message: "Give it the words, so what was typed goes before anything else the app is told.")
+    package init(tree: ComposedNode, components: [String: OuroScreenComponent], focus wanted: OuroScreenFocus? = nil,
+                 send: @escaping @MainActor (OuroScreenEvent) -> Void) {
+        self.init(tree: tree, components: components, focus: wanted, words: OuroScreenWords(), send: send)
+    }
+
     package var body: some View {
         let pen = OuroScreenPen(components: components, typing: typing) { [typing, send] event in
             typing.tellBeforeOthers()

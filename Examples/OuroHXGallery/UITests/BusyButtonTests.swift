@@ -96,7 +96,7 @@ final class BusyButtonTests: XCTestCase {
     }
 
     /// The bytes of `rect` (points), four to a pixel.
-    private static func pixels(_ image: UIImage, in rect: CGRect) -> [UInt8] {
+    static func pixels(_ image: UIImage, in rect: CGRect) -> [UInt8] {
         let scale = image.scale
         let box = CGRect(x: rect.minX * scale, y: rect.minY * scale, width: rect.width * scale, height: rect.height * scale).integral
         guard let crop = image.cgImage?.cropping(to: box) else { return [] }

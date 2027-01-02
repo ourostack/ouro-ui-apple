@@ -39,8 +39,23 @@ extension ComponentClaimTests {
         let app = launchForKeys("page")
         app.buttons["Open a page"].tap()
         XCTAssertTrue(visit(20, in: app).waitForExistence(timeout: 5), "the page didn't open")
+        XCTAssertFalse(app.buttons["Refresh"].exists, "a screen reader finds a button that nobody sees")
         app.typeKey("r", modifierFlags: .command)
         expectOneRefresh(app, after: "Command-R")
+    }
+
+    /// The clock is black or white like the words on the bar, whatever the colour scheme is.
+    func testTheClockReadsOnAPagesOwnColour() {
+        for (fill, scheme, isWhite) in [("6b3f1d", "light", true), ("ffd60a", "dark", false)] {
+            let app = launch("page", scheme: scheme, extra: ["-pageFill", fill])
+            // Left of the camera, where the clock is.
+            let pixels = BusyButtonTests.pixels(app.screenshot().image, in: CGRect(x: 0, y: 0, width: app.frame.width / 3, height: app.navigationBars.firstMatch.frame.minY))
+            let greys = stride(from: 0, to: pixels.count, by: 4).filter { at in
+                let rgb = pixels[at..<at + 3]
+                return isWhite ? rgb.allSatisfy { $0 > 230 } : rgb.allSatisfy { $0 < 25 }
+            }
+            XCTAssertGreaterThan(greys.count, 50, "page: the clock on #\(fill) in \(scheme) isn't \(isWhite ? "white" : "black")")
+        }
     }
 
     /// Rows that come in over somebody reading further down leave what they read where it was.

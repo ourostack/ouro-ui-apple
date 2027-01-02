@@ -94,12 +94,12 @@ jobs:
         run: sh tooling/scripts/select-xcode.sh 26.0
       - &app
         uses: actions/checkout@v4
-        if: env.BUILD_HERE == '1' || inputs.before-tests != ''
+        if: env.BUILD_HERE == '1' || inputs.products-artifact != '' || inputs.before-tests != ''
         with: { repository: "${{ inputs.app-repo || github.repository }}", ref: "${{ inputs.app-ref }}", path: app, persist-credentials: false }
-      # Before the build, so a page that can freeze is named in seconds. The app's own release may lack the script.
+      # Before the build, so a page that can freeze is named in seconds. A build another job made had no such look at its source. The app's own release may lack the script.
       - &pushes
         name: Pushed pages that can freeze as they open
-        if: env.BUILD_HERE == '1' && !inputs.pages-only
+        if: (env.BUILD_HERE == '1' || inputs.products-artifact != '') && !inputs.pages-only
         run: if [ -f tooling/scripts/pushed-pages.py ]; then python3 -I tooling/scripts/pushed-pages.py app; fi
       # From its own release, not Homebrew, whose sandbox check fails on some runners (#318).
       - &xcodegen
@@ -140,12 +140,12 @@ jobs:
           echo "PRODUCTS=$RUNNER_TEMP/build/Build/Products" >> "$GITHUB_ENV"
       - &shapes
         name: Shapes no test checks
-        if: env.BUILD_HERE == '1'
+        if: env.BUILD_HERE == '1' || inputs.products-artifact != ''
         continue-on-error: true
         run: python3 -I tooling/scripts/feel-shapes.py app >> "$GITHUB_STEP_SUMMARY"
       - &notifications
         name: Notifications no test taps
-        if: env.BUILD_HERE == '1'
+        if: env.BUILD_HERE == '1' || inputs.products-artifact != ''
         continue-on-error: true
         run: if [ -f tooling/scripts/feel-notifications.py ]; then python3 -I tooling/scripts/feel-notifications.py app >> "$GITHUB_STEP_SUMMARY"; fi
       # For the job that publishes this build's commit (.github/actions/tested-packages), so TestFlight gets these versions.

@@ -22,12 +22,13 @@
 # None of these earns another go for a test in which the app's own code kept its main thread busy through two looks at it
 # (`froze` in scripts/ci-stalls.py, #477): the same freeze can pass on a second go, only slower. That is said on stderr. One look, a
 # thread that was waiting, or no look at all proves nothing, so the run keeps its other go.
-# `aftermath` is XCUITest tripping over a request the machine left hanging in an earlier test. It is no cause by itself.
+# `aftermath` is XCUITest tripping over a request the machine left hanging in an earlier test, or a phone of a two-phone
+# walk stopping after its test had failed (`OuroPhone.post`). It is no cause by itself.
 set -u
 log="$1"; bundle="${2:-}"
 runner='Lost connection to testmanagerd|never finished bootstrapping|Test runner exited before starting test execution|Simulator device failed to launch [^ ]+\.xctrunner|-Runner \([0-9]+\) encountered an error \(The test runner crashed while preparing to run tests|Failed to establish communication with the test runner|Unable to find a device matching the provided destination specifier|Failed to get list of active applications|Timed out (waiting for AX loaded notification|while loading Accessibility)|xcodebuild (wrote nothing for|was still running after) [0-9]+ s|: error: -\[[^]]+\] : failed(: caught error: "| - )(The Mac stalled: a [0-9]+ s wait took [0-9]+ s|iOS kept the keys from the app after a fold, [0-9]+ times)'
 unanswered=': error: -\[[^]]+\] : Failed to (.*: Timed out (while [A-Za-z ]+|waiting for confirmation of orientation change|attempting to launch app)|terminate [^ ]+: Failed to terminate|get background assertion for target app|get launch progress for)|: error: -\[[^]]+\] : Application [^ ]+ does not have a process ID|: error: -\[[^]]+\] : failed - .*could not check: reading the screen failed: .*(Timed out while evaluating UI query|a read of the app hung for [0-9]+ s and came back empty)'
-aftermath=': error: -\[[^]]+\] : Invalid usage accessing unfinished future result from nested run loop'
+aftermath=': error: -\[[^]]+\] : Invalid usage accessing unfinished future result from nested run loop|: error: -\[[^]]+\] : failed: caught error: "This phone.s test had already failed, so it stopped before '
 # Prints each failed test that lost a tap to the simulator, as Class/test. XCUITest makes a pretend touch screen for each
 # touch. Sometimes the simulator sets up two for one finger, and the tap never reaches the app, though XCUITest reports it as
 # made. The phone's log shows it:

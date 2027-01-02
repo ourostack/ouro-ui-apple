@@ -538,7 +538,8 @@ The walk passes only when both tests ran and passed. A skip fails it, and so doe
 GitHub-hosted runner, a walk that failed only because of the machine, such as a test runner that never started, is walked
 once more on new phones; the first go's results are in the artifact's `first-go` folder. With `--push`,
 so does a walk in which no phone saw a push. When one
-phone's test ends, the other stops waiting for it. Nothing here fakes a push: `--push` stops before the tests on a
+phone's test ends, the other stops waiting for it. With `continueAfterFailure` false, a phone whose test has failed stops at its next `post` or `wait`,
+because XCTest itself runs an `async` test on past a failed assertion. Nothing here fakes a push: `--push` stops before the tests on a
 virtual machine, or when the app isn't signed with `aps-environment`. The fixture is
 [`Examples/OuroTwoPhonesFixture`](Examples/OuroTwoPhonesFixture).
 

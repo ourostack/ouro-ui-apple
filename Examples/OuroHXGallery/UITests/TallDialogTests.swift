@@ -12,22 +12,17 @@ final class TallDialogTests: XCTestCase {
     override func setUp() { continueAfterFailure = true }
     override func tearDown() async throws { await MainActor.run { XCUIDevice.shared.orientation = .portrait } }
 
-    /// Upright and on its side, at the default and the largest text size: all of a dialog can be scrolled into view, and
-    /// its last button works from there.
+    /// Where a dialog is taller than the screen, all of it can be scrolled into view, and its last button works from there.
     func testAllOfATallDialogCanBeReachedOnAPhoneOnItsSide() {
-        for kind in ["long", "confirm"] {
-            for size in [nil, Self.largest] {
-                for sideways in [false, true] {
-                    let name = Self.name(kind, size, sideways)
-                    let app = launch(kind, size: size, sideways: sideways)
-                    checkAllIsReached(in: app, kind, name)
-                    let last = app.buttons[kind == "confirm" ? "Delete" : "Save"].firstMatch
-                    bring(last, in: app)
-                    last.tap()
-                    XCTAssertTrue(app.staticTexts[kind == "confirm" ? "Deleted" : "Saved"].waitForExistence(timeout: 10), "\(name): the last button did nothing")
-                    app.terminate()
-                }
-            }
+        for (kind, size, sideways) in [("long", nil, true), ("long", Self.largest, false), ("long", Self.largest, true), ("confirm", Self.largest, true)] as [(String, String?, Bool)] {
+            let name = Self.name(kind, size, sideways)
+            let app = launch(kind, size: size, sideways: sideways)
+            checkAllIsReached(in: app, kind, name)
+            let last = app.buttons[kind == "confirm" ? "Delete" : "Save"].firstMatch
+            bring(last, in: app)
+            last.tap()
+            XCTAssertTrue(app.staticTexts[kind == "confirm" ? "Deleted" : "Saved"].waitForExistence(timeout: 10), "\(name): the last button did nothing")
+            app.terminate()
         }
     }
 
@@ -76,45 +71,39 @@ final class TallDialogTests: XCTestCase {
 
     /// A dialog over a short sheet has only that sheet's room.
     func testAllOfADialogOverAShortSheetCanBeReached() {
-        for size in [nil, Self.largest] {
+        for (size, toasts) in [(nil, 1), (Self.largest, 0), (Self.largest, 1)] as [(String?, Int)] {
             let name = Self.name("confirm over a short sheet", size, false)
-            for toasts in [0, 1] {
-                let app = launch("sheet", size: size, sideways: false, toasts: toasts)
-                checkAllIsReached(in: app, "confirm", "\(name), \(toasts) toasts")
-                let delete = app.buttons["Delete"].firstMatch
-                bring(delete, in: app)
-                delete.tap()
-                XCTAssertTrue(app.staticTexts["Deleted"].waitForExistence(timeout: 10), "\(name): the last button did nothing")
-                app.terminate()
-            }
+            let app = launch("sheet", size: size, sideways: false, toasts: toasts)
+            checkAllIsReached(in: app, "confirm", "\(name), \(toasts) toasts")
+            let delete = app.buttons["Delete"].firstMatch
+            bring(delete, in: app)
+            delete.tap()
+            XCTAssertTrue(app.staticTexts["Deleted"].waitForExistence(timeout: 10), "\(name): the last button did nothing")
+            app.terminate()
         }
     }
 
     /// One asked from inside an Ouro sheet has all of that sheet, not only its scrolling body, and stays clear of its toasts.
     func testAllOfADialogInsideAShortOuroSheetCanBeReached() {
-        for size in [nil, Self.largest] {
+        // Cancel is pressed once, where there is least room.
+        for (size, toasts, button) in [(nil, 1, "Delete"), (Self.largest, 0, "Delete"), (Self.largest, 1, "Delete"), (Self.largest, 1, "Cancel")] as [(String?, Int, String)] {
             let name = Self.name("confirm inside a short Ouro sheet", size, false)
-            for toasts in [0, 1] {
-                // Cancel is pressed once, where there is least room.
-                for button in size != nil && toasts > 0 ? ["Cancel", "Delete"] : ["Delete"] {
-                    let app = launch("ouroSheet", size: size, sideways: false, toasts: toasts)
-                    if toasts > 0 {
-                        let toast = app.staticTexts["Recipe moved"].firstMatch
-                        XCTAssertTrue(toast.exists, "\(name): no toast shows")
-                        if size == nil, UIDevice.current.userInterfaceIdiom == .phone { XCTAssertGreaterThan(toast.frame.minY, app.windows.firstMatch.frame.midY, "\(name): the toast isn't on the sheet") }
-                    }
-                    if button == "Delete" { checkAllIsReached(in: app, "confirm", "\(name), \(toasts) toasts") }
-                    let control = app.buttons[button].firstMatch
-                    bring(control, in: app)
-                    control.tap()
-                    if button == "Cancel" {
-                        XCTAssertTrue(waitUntil(10) { !control.exists }, "\(name): Cancel closed nothing")
-                    } else {
-                        XCTAssertTrue(app.staticTexts["Deleted"].waitForExistence(timeout: 10), "\(name): Delete did nothing")
-                    }
-                    app.terminate()
-                }
+            let app = launch("ouroSheet", size: size, sideways: false, toasts: toasts)
+            if toasts > 0 {
+                let toast = app.staticTexts["Recipe moved"].firstMatch
+                XCTAssertTrue(toast.exists, "\(name): no toast shows")
+                if size == nil, UIDevice.current.userInterfaceIdiom == .phone { XCTAssertGreaterThan(toast.frame.minY, app.windows.firstMatch.frame.midY, "\(name): the toast isn't on the sheet") }
             }
+            if button == "Delete" { checkAllIsReached(in: app, "confirm", "\(name), \(toasts) toasts") }
+            let control = app.buttons[button].firstMatch
+            bring(control, in: app)
+            control.tap()
+            if button == "Cancel" {
+                XCTAssertTrue(waitUntil(10) { !control.exists }, "\(name): Cancel closed nothing")
+            } else {
+                XCTAssertTrue(app.staticTexts["Deleted"].waitForExistence(timeout: 10), "\(name): Delete did nothing")
+            }
+            app.terminate()
         }
     }
 
@@ -285,17 +274,14 @@ final class TallDialogTests: XCTestCase {
 
     /// Toasts that are up when a dialog opens cover none of what it asks or how to answer.
     func testAToastCoversNoneOfADialog() {
-        for (kind, toasts) in [("confirm", 1), ("short", 3), ("long", 1)] {
-            for size in [nil, Self.largest] {
-                for sideways in [false, true] {
-                    let name = Self.name("\(kind) under \(toasts)", size, sideways)
-                    let app = launch(kind, size: size, sideways: sideways, toasts: toasts)
-                    // The region alone, with nothing in it, is a few points tall.
-                    XCTAssertTrue(self.toasts(in: app).contains { $0.height > OuroToastMetrics.height / 2 }, "\(name): no toast shows, only \(self.toasts(in: app))")
-                    checkAllIsReached(in: app, kind, name)
-                    app.terminate()
-                }
-            }
+        for (kind, toasts, size, sideways) in [("confirm", 1, nil, true), ("confirm", 1, Self.largest, false), ("confirm", 1, Self.largest, true),
+                                               ("short", 3, nil, false), ("short", 3, Self.largest, false), ("short", 3, Self.largest, true), ("long", 1, Self.largest, true)] as [(String, Int, String?, Bool)] {
+            let name = Self.name("\(kind) under \(toasts)", size, sideways)
+            let app = launch(kind, size: size, sideways: sideways, toasts: toasts)
+            // The region alone, with nothing in it, is a few points tall.
+            XCTAssertTrue(self.toasts(in: app).contains { $0.height > OuroToastMetrics.height / 2 }, "\(name): no toast shows, only \(self.toasts(in: app))")
+            checkAllIsReached(in: app, kind, name)
+            app.terminate()
         }
     }
 

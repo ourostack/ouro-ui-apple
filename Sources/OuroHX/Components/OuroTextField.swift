@@ -273,11 +273,7 @@ public struct OuroTextField: View {
                     .foregroundStyle(Color(palette.description))
                     .accessibilityHidden(true)
             }
-            ZStack(alignment: .leading) {
-                // SwiftUI's field keeps its default height when the system's text size is larger, so a line of text holds the box open.
-                Text(verbatim: " ").hidden().accessibilityHidden(true)
-                input(palette)
-            }
+            input(palette)
             if clearable, !text.isEmpty, isEnabled {
                 Button {
                     text = ""
@@ -311,6 +307,8 @@ public struct OuroTextField: View {
         .font(OuroTextFieldMetrics.font(size))
         .padding(.horizontal, variant == .outline ? OuroTextFieldMetrics.horizontalPadding : 0)
         .frame(minHeight: OuroTextFieldMetrics.minimumHeight(size))
+        // A minimum height lets the box shrink to it around taller text when it's offered less room.
+        .fixedSize(horizontal: false, vertical: true)
         .background {
             if variant == .outline { shape.fill(Color(palette.surface)) }
         }

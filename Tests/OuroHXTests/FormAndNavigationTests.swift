@@ -197,6 +197,79 @@ private func text(_ style: OuroHXStyle) -> Double { style.contrast == .increased
         #expect(OuroDialogMetrics.maxWidth == 448)
     }
 
+    /// Core's `Dialog` content slot: "it scrolls when taller than the screen".
+    @Test func aDialogScrollsOnlyWhenItIsTallerThanItsRoom() {
+        func scrolling(_ content: CGFloat, actions: CGFloat = 44, room: CGFloat?, large: Bool = false) -> OuroDialogMetrics.Scrolling {
+            OuroDialogMetrics.scrolling(header: 50, content: content, actions: actions, room: room, accessibilitySize: large)
+        }
+        let height = OuroDialogMetrics.height(header: 50, content: 300, actions: 44)
+        #expect(height == 474)
+        #expect(scrolling(300, room: height) == .nothing)
+        #expect(scrolling(300, room: nil, large: true) == .nothing)
+        #expect(scrolling(300, room: height - 1) == .content)
+        #expect(scrolling(300, room: height - 1, large: true) == .everything)
+        // No content to scroll, or no room left for it: the question and the buttons scroll together.
+        #expect(scrolling(0, actions: 400, room: 300) == .everything)
+        #expect(scrolling(300, room: 200) == .everything)
+        #expect(OuroDialogMetrics.height(header: 50, content: 0, actions: 44) == 158)
+    }
+
+    @Test func aDialogIsCentredUnlessAToastWouldCoverIt() {
+        let alone = OuroDialogMetrics.placement(height: 300, area: 800, toasts: nil)
+        #expect(alone.top == 250 && alone.room == 768)
+        #expect(OuroDialogMetrics.placement(height: 300, area: 800, toasts: 90).top == 250)
+        let under = OuroDialogMetrics.placement(height: 700, area: 800, toasts: 90)
+        #expect(under.top == 90 && under.room == 694)
+        // Cut to that room it stays there, rather than moving back up under the toast.
+        #expect(OuroDialogMetrics.placement(height: 694, area: 800, toasts: 90).top == 90)
+    }
+
+    @Test func toastsMoveUpOnlyWhereADialogHasNoRoomBelowThem() {
+        #expect(OuroDialogMetrics.toastLift(toasts: 90, area: 800, accessibilitySize: true) == 0)
+        #expect(OuroDialogMetrics.toastLift(toasts: nil, area: 200, accessibilitySize: false) == 0)
+        let lift = OuroDialogMetrics.toastLift(toasts: 90, area: 200, accessibilitySize: false)
+        #expect(200 - OuroDialogMetrics.margin - (90 - lift) == OuroDialogMetrics.leastRoom(accessibilitySize: false))
+        #expect(OuroDialogMetrics.toastLift(toasts: 90, area: 60, accessibilitySize: false) == 90)
+    }
+
+    @Test @MainActor func aDialogHearsOnlyOfTheToastsDrawnOverIt() {
+        let model = OuroToastModel(), sheet = UUID(), first = UUID(), second = UUID()
+        model.setReach(120, of: nil)
+        #expect(model.reach(of: nil) == 120 && model.reach(of: sheet) == nil)
+        model.enter(sheet)
+        #expect(model.reach(of: nil) == nil)
+        model.setReach(nil, of: nil)
+        model.setReach(200, of: sheet)
+        #expect(model.reach(of: sheet) == 200)
+        model.setLift(30, for: sheet, by: first)
+        model.setLift(50, for: sheet, by: second)
+        #expect(model.lift(of: sheet) == 50 && model.lift(of: nil) == 0)
+        model.setLift(0, for: sheet, by: second)
+        #expect(model.lift(of: sheet) == 30)
+    }
+
+    @Test func aToastStillInSightKeepsCountingDown() {
+        #expect(!OuroToastMetrics.isOutOfSight(lift: 0, room: 80))
+        #expect(!OuroToastMetrics.isOutOfSight(lift: OuroToastMetrics.gap, room: 80), "its words are still whole")
+        #expect(OuroToastMetrics.isOutOfSight(lift: OuroToastMetrics.gap + OuroToastMetrics.inset + 1, room: 80), "its first line goes under the clock")
+        #expect(!OuroToastMetrics.isOutOfSight(lift: 60, below: 70, room: 80), "over a sheet's header, still on the sheet")
+        #expect(!OuroToastMetrics.isOutOfSight(lift: 0, below: -40, room: 80), "scrolled off a sheet by hand, with no dialog open")
+        #expect(OuroToastMetrics.isOutOfSight(lift: 60, below: -20, room: 200), "scrolled up a little, then moved away by a dialog")
+        #expect(!OuroToastMetrics.isOutOfSight(lift: 60, below: -80, room: 80), "wholly scrolled off before the dialog opened")
+    }
+
+    @Test func aDialogKeepsToAShortSheetButNotToARow() {
+        #expect(OuroDialogMetrics.limits(scrim: 800, whole: nil))
+        #expect(OuroDialogMetrics.limits(scrim: 280, whole: 280), "all of a short sheet")
+        #expect(!OuroDialogMetrics.limits(scrim: 280, whole: 800), "a card on a screen")
+        #if os(macOS)
+        #expect(OuroDialogMetrics.limits(scrim: 100, whole: 100), "a small window")
+        #else
+        #expect(!OuroDialogMetrics.limits(scrim: 44, whole: 44), "a row that is a view of its own")
+        #endif
+        #expect(!OuroDialogMetrics.limits(scrim: 280, whole: nil))
+    }
+
     @Test func theScrimIsDarkerInDark() {
         #expect(OuroDialogMetrics.scrimOpacity(scheme: .dark) > OuroDialogMetrics.scrimOpacity(scheme: .light))
     }

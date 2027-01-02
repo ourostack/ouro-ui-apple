@@ -66,6 +66,54 @@ import Testing
     @Test func aSheetFollowsWhatIsAroundIt() async throws {
         try await follows { open, seen in Text("Page").ouroSheet(isPresented: open, title: "Sheet") { Reads(seen: seen) } }
     }
+
+    /// #894: a sheet draws the dialogs inside it itself, away from where they are attached.
+    @Test func aDialogInASheetFollowsWhatIsAroundIt() async throws {
+        try await follows { open, seen in
+            Text("Page").ouroSheet(isPresented: .constant(true), title: "Sheet") {
+                Text("Inside").ouroDialog("Dialog", isPresented: open) { Reads(seen: seen) } actions: { EmptyView() }
+            }
+        }
+    }
+
+    /// #894: on a book's page a short sheet is far shorter than the window, and a dialog over a dialog in it keeps to it.
+    @Test func aDialogOverADialogInAShortSheetScrolls() async throws {
+        let around = Around(), mark = Mark()
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 951, height: 669), styleMask: [], backing: .buffered, defer: false)
+        window.contentView = NSHostingView(rootView: Root(around: around, host: OuroBookSheetHost()) { open in
+            Text("Page").ouroSheet(isPresented: .constant(true), title: "Sheet") {
+                Text("Inside").ouroDialog("First", isPresented: .constant(true)) {
+                    Text("Asks").ouroDialog("Second", isPresented: open) {
+                        ForEach(1..<9) { Text("Step \($0): stir it slowly and taste it often.") }
+                        Marked(mark: mark).frame(height: 1)
+                    } actions: { EmptyView() }
+                } actions: { EmptyView() }
+            }
+        })
+        func scrolls() -> Bool {
+            // Its content scrolls, or all of it where there is less room still.
+            var next = mark.view?.enclosingScrollView
+            while let scroll = next {
+                if let all = scroll.documentView?.frame.height, all > scroll.contentView.bounds.height + 1 { return true }
+                next = scroll.superview?.enclosingScrollView
+            }
+            return false
+        }
+        for turn in 0..<150 where turn < 20 || !scrolls() {
+            if turn == 10 { around.open = true }
+            window.contentView?.layoutSubtreeIfNeeded()
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(mark.view != nil, "the second dialog never opened")
+        #expect(scrolls(), "the second dialog is taller than the sheet and doesn't scroll")
+    }
+
+    final class Mark { weak var view: NSView? }
+    struct Marked: NSViewRepresentable {
+        let mark: Mark
+        func makeNSView(context: Context) -> NSView { let view = NSView(); mark.view = view; return view }
+        func updateNSView(_ view: NSView, context: Context) {}
+    }
 }
 
 extension EnvironmentValues { @Entry fileprivate var bookSheetTestWord = "none" }

@@ -267,6 +267,16 @@ public enum OuroToastMetrics {
         return (peek, reduceMotion ? 1 : 1 - 0.05 * Double(depth), 0.04 * Double(depth), false)
     }
 
+    /// Whether toasts moved up by `lift` go past the top of the room they hang in, under the clock and the camera or off
+    /// the screen, so the first's words can't be read whole. They start `gap` below it, or below a sheet's header, which
+    /// is `below` tall, and its words `inset` below that. `below` is negative once a person has scrolled them up: any
+    /// of the `room` they take that was still showing was moved, and toasts already wholly off the top weren't.
+    static func isOutOfSight(lift: CGFloat, below: CGFloat = 0, room: CGFloat) -> Bool {
+        lift > max(0, below + gap + inset) && below + room - gap > 0
+    }
+    /// The room over and under a toast's words.
+    static let inset: CGFloat = 6
+
     /// The gap between expanded toasts.
     public static let stackSpacing: CGFloat = 8
     /// Between the edge the toasts hang from and the first of them, and under the last on a sheet.
@@ -371,6 +381,24 @@ final class OuroToastModel {
     /// Whether `host` (a sheet, or nil for the root) draws the toasts.
     func hosts(_ host: UUID?) -> Bool { sheets.last == host }
 
+    /// How far down the screen the toasts reach, gaps included, and which host draws them; nil when none shows.
+    private var reached: (host: UUID?, bottom: CGFloat)?
+    /// How far the dialogs open under each host ask its toasts to move up.
+    private var lifts: [UUID: (host: UUID?, height: CGFloat)] = [:]
+
+    func setReach(_ bottom: CGFloat?, of host: UUID?) {
+        guard hosts(host), reached?.bottom != bottom || reached?.host != host else { return }
+        reached = bottom.map { (host, $0) }
+    }
+    /// Where the toasts drawn by `host` end, in the window, as if no dialog had moved them.
+    func reach(of host: UUID?) -> CGFloat? { reached.flatMap { $0.host == host && hosts(host) ? $0.bottom : nil } }
+
+    func setLift(_ height: CGFloat, for host: UUID?, by dialog: UUID) {
+        guard (lifts[dialog]?.height ?? 0) != height || (height > 0 && lifts[dialog]?.host != host) else { return }
+        lifts[dialog] = height > 0 ? (host, height) : nil
+    }
+    func lift(of host: UUID?) -> CGFloat { lifts.values.filter { $0.host == host }.map(\.height).max() ?? 0 }
+
     /// True the first time a showing is drawn anywhere: the moment to announce it and play its haptic.
     func arrives(_ showing: UUID) -> Bool { heard.insert(showing).inserted }
 
@@ -405,6 +433,10 @@ final class OuroToastModel {
 
 extension EnvironmentValues {
     @Entry var ouroToastModel: OuroToastModel? = nil
+    /// The sheet whose toasts show over this view, or nil for the root's: what a dialog here has to keep clear of.
+    @Entry var ouroToastHost: UUID? = nil
+    /// Whether a dialog has moved the toasts up, off the screen, to have room for itself.
+    @Entry fileprivate var ouroToastsMovedAway = false
     @Entry var ouroToasterLabels = OuroToasterLabels(label: "Notifications", closeLabel: "Dismiss", showAllLabel: "Show all")
 }
 
@@ -434,14 +466,20 @@ struct OuroToastHost: ViewModifier {
     @State private var id = UUID()
     @State private var sizes: [String: CGSize] = [:]
     @State private var expandedByHand = false
+    /// Where this view starts in the window.
+    @State private var top: CGFloat = 0
 
     private var expanded: Bool { expandedByHand || voiceOver || switchControl }
 
     func body(content: Content) -> some View {
         if let model {
+            let host = isRoot ? nil : id
+            let room = self.room(model)
             content
+                .environment(\.ouroToastHost, host)
+                .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { top = $0 }
                 .overlay(alignment: .top) {
-                    if model.hosts(isRoot ? nil : id) {
+                    if model.hosts(host) {
                         let visible = model.queue.visible
                         ZStack(alignment: .top) {
                             ForEach(Array(visible.enumerated()), id: \.element.id) { index, toast in
@@ -488,13 +526,18 @@ struct OuroToastHost: ViewModifier {
                         .accessibilityAction(named: Text(labels.showAllLabel)) { showAll(count: visible.count) }
                         .frame(maxWidth: .infinity)
                         .padding(.top, below)
+                        // Up off the screen's top while a dialog has no room for itself below them.
+                        .offset(y: -model.lift(of: host))
+                        .environment(\.ouroToastsMovedAway, OuroToastMetrics.isOutOfSight(lift: model.lift(of: host), below: below, room: room))
+                        .animation(OuroMotion.animation(.layout, reduceMotion: reduceMotion), value: model.lift(of: host))
                         .onChange(of: visible.isEmpty) { _, empty in if empty { expandedByHand = false } }
                         .onChange(of: visible.map(\.id)) { _, ids in sizes = sizes.filter { ids.contains($0.key) } }
                         // By showing, so one that takes the place of a toast with its id arrives too.
                         .onChange(of: visible.map(\.showing)) { old, now in if now.contains(where: { !old.contains($0) }) { onArrival() } }
                     }
                 }
-                .onChange(of: room(model), initial: true) { _, room in onRoom(room) }
+                .onChange(of: room, initial: true) { _, room in onRoom(room) }
+                .onChange(of: room > 0 ? top + below + room : nil, initial: true) { _, bottom in model.setReach(bottom, of: host) }
                 .onAppear { if !isRoot { model.enter(id) } }
                 // A sheet hands the toasts back as it starts to close, so one sent on its way out shows at the root.
                 .onChange(of: isPresented) { _, now in if !isRoot, !now { model.leave(id) } }
@@ -568,6 +611,7 @@ struct OuroToastView: View {
     @AccessibilityFocusState private var focus: Part?
     @State private var hovering = false
     @State private var landed = false
+    @Environment(\.ouroToastsMovedAway) private var movedAway
 
     enum Part: Hashable { case words, action, dismiss }
 
@@ -585,7 +629,8 @@ struct OuroToastView: View {
         let held: Bool
     }
 
-    private var held: Bool { focus != nil || hovering || dragging }
+    /// Out of sight for a dialog, it waits too, so it is there to read and act on once the dialog closes.
+    private var held: Bool { focus != nil || hovering || dragging || movedAway }
 
     var body: some View {
         let p = OuroToastPalette(tone: toast.tone, style: OuroHXStyle(theme: theme, scheme: scheme, contrast: contrast))
@@ -666,7 +711,7 @@ struct OuroToastView: View {
         }
         .padding(.leading, 16)
         .padding(.trailing, 10)
-        .padding(.vertical, 6)
+        .padding(.vertical, OuroToastMetrics.inset)
         .frame(minHeight: OuroToastMetrics.height)
         // The words fade in 0.1 s on their own clock, out as a toast tucks and in as it comes to the front, before its
         // plate has moved far, so two sets of words never share a place (taste round 6). At the accessibility sizes

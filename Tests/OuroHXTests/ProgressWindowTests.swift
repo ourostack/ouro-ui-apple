@@ -1,6 +1,7 @@
 #if os(macOS)
 import AppKit
 import OuroHX
+import OuroTestReading
 import SwiftUI
 import Testing
 
@@ -10,9 +11,8 @@ import Testing
     }
 
     @Test func progressHasARoleNameAndValue() async throws {
-        let app = NSApplication.shared, ask = NSSelectorFromString("accessibilitySetValue:forAttribute:")
-        _ = app.perform(ask, with: true, with: "AXEnhancedUserInterface")
-        defer { _ = app.perform(ask, with: false, with: "AXEnhancedUserInterface") }
+        AssistiveReading.begin()
+        defer { AssistiveReading.end() }
 
         let samples: [(name: String, bar: OuroProgress, value: String)] = [
             ("Uploading photos", OuroProgress("Uploading photos", value: 3, max: 8, showValue: true), "38%"),

@@ -1,5 +1,6 @@
 #if os(macOS)
 import AppKit
+import OuroTestReading
 import SwiftUI
 
 /// A window nobody sees that behaves as the key window of the active app, so a test can send a component real keys, clicks
@@ -192,9 +193,8 @@ import SwiftUI
 
     private func actAsKey() {
         let app = NSApplication.shared, window = window
-        let ask = NSSelectorFromString("accessibilitySetValue:forAttribute:")
-        // SwiftUI on a Mac builds its accessibility nodes only once an assistive client asks (the gallery's ActionsRecord).
-        _ = app.perform(ask, with: true, with: "AXEnhancedUserInterface")
+        // Never ended: this window is read until the process ends.
+        AssistiveReading.begin()
 
         let yes: @convention(block) (NSApplication) -> ObjCBool = { _ in true }
         let navigates: @convention(block) (NSApplication) -> ObjCBool = { _ in ObjCBool(ReplayWindow.keyboardNavigation) }

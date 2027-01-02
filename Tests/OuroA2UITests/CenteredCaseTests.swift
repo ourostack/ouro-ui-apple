@@ -54,6 +54,8 @@ import Testing
             self.pixels = pixels
         }
 
+        var inked: Int { stride(from: 3, to: pixels.count, by: 4).count { pixels[$0] > 0 } }
+
         /// From where to where something is drawn, in the row at `y`.
         func ink(at y: CGFloat) throws -> ClosedRange<CGFloat> {
             let row = Int(y * Self.scale)
@@ -92,9 +94,8 @@ import Testing
         }
     }
 
-    /// Paints a mark where each piece of words starts, in a colour that is its number, in place of the words. Before version 27 of
-    /// macOS and iOS it isn't asked for the words on a button, and `Text.LayoutKey` leaves them out too, so ``button(_:in:as:)``
-    /// finds a button without them.
+    /// Paints a mark where each piece of words starts, in a colour that is its number, in place of the words. A button is
+    /// found by ``button(_:in:as:)`` instead.
     private struct Marks: TextRenderer {
         let seen: Seen
 
@@ -135,11 +136,48 @@ import Testing
             .environment(\.dynamicTypeSize, look.text)
             .environment(\.layoutDirection, look.direction)
             .ouroTheme(.pearl)
-        let renderer = ImageRenderer(content: page)
-        renderer.scale = Picture.scale
-        let picture = try Picture(#require(renderer.cgImage))
+        let picture = try Picture(Self.drawInWindow(page))
         #expect(problems.isEmpty, "\(problems)")
         return picture
+    }
+
+    /// The view as a window draws it. On CI's macOS 26, a screen's button didn't show in `ImageRenderer`'s picture: nothing in it
+    /// changed with the button's colour (https://github.com/ourostack/ouro-ui-apple/actions/runs/53309001096).
+    private static func drawInWindow(_ view: some View) throws -> CGImage {
+        #if os(macOS)
+        let host = NSHostingView(rootView: view.environment(\.colorScheme, .light))
+        host.frame = CGRect(origin: .zero, size: host.fittingSize)
+        let window = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        window.colorSpace = .sRGB
+        window.contentView = host
+        defer { window.close() }
+        host.layoutSubtreeIfNeeded()
+        let size = host.bounds.size
+        let drawn = try #require(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int((size.width * Picture.scale).rounded()), pixelsHigh: Int((size.height * Picture.scale).rounded()),
+                                                  bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)?
+            .retagging(with: .sRGB))
+        drawn.size = size
+        host.cacheDisplay(in: host.bounds, to: drawn)
+        return try #require(drawn.cgImage)
+        #else
+        let host = UIHostingController(rootView: view.environment(\.colorScheme, .light))
+        host.safeAreaRegions = []
+        host.view.backgroundColor = .clear
+        let size = host.sizeThatFits(in: CGSize(width: CGFloat.infinity, height: .infinity))
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.frame = CGRect(origin: .zero, size: size)
+        window.rootViewController = host
+        window.isHidden = false
+        defer { window.isHidden = true }
+        host.view.frame = window.bounds
+        host.view.layoutIfNeeded()
+        let format = UIGraphicsImageRendererFormat()
+        (format.scale, format.opaque, format.preferredRange) = (Picture.scale, false, .standard)
+        let drawn = UIGraphicsImageRenderer(size: size, format: format).image { _ in host.view.drawHierarchy(in: host.view.bounds, afterScreenUpdates: true) }
+        return try #require(drawn.cgImage)
+        #endif
     }
 
     /// Where a button is: what changes on the page when only its fill does. It's drawn solid for this, which puts the same room at both
@@ -150,8 +188,9 @@ import Testing
             if node.id == id { (props["variant"], props["tone"]) = (.string("solid"), .string(tone)) }
             return ComposedNode(id: node.id, component: node.component, props: props, children: node.children.map { filled(tone, $0) })
         }
-        let box = try picture(filled("primary", tree), look, marks: false).difference(from: picture(filled("destructive", tree), look, marks: false))
-        try #require(!box.isNull, "\(id) isn't drawn")
+        let drawn = try picture(filled("primary", tree), look, marks: false)
+        let box = try drawn.difference(from: picture(filled("destructive", tree), look, marks: false))
+        try #require(!box.isNull, "\(id) isn't drawn: \(drawn.inked) of \(drawn.width) × \(drawn.height) pixels have something on them")
         return box
     }
 

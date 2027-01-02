@@ -103,6 +103,20 @@ import Testing
         #expect(await comes { ideas.page?.new == nil })
     }
 
+    @Test func leavingANewThingClearsItEvenWhenAnotherHasArrived() async {
+        let hat = IdeasNew(id: "hat", spot: "wheel.hat", name: "the hat")
+        let (ideas, service) = await board(IdeasPage(new: Self.gold))
+        let caption = Ideas.Caption.new(id: Self.gold.id), copy = UUID()
+        ideas.caption(caption, copy, isOnScreen: true)
+        #expect(await comes { ideas.readCaptions.contains(caption) })
+        await service.set(IdeasPage(new: hat))
+        await ideas.refresh()
+        #expect(ideas.new(at: Self.gold.spot) == Self.gold)
+        ideas.caption(caption, copy, isOnScreen: false)
+        #expect(await comes { ideas.new(at: Self.gold.spot) == nil })
+        #expect(ideas.new(at: hat.spot) == hat)
+    }
+
 #if os(macOS)
     /// A line further down the page isn't read by somebody who never scrolls there.
     @Test(arguments: [true, false]) func aLineBelowTheFoldIsReadOnlyOnceTheyScrollToIt(scrolls: Bool) async {

@@ -41,6 +41,64 @@ import AppKit
         }
         if let top, top !== self { top.close() } else { close() }
     }
+
+    #if os(macOS)
+    /// The field being typed in, and the line in it that holds the insertion point.
+    private var typing: (field: NSView, line: CGRect)? {
+        guard let window = view?.window, let editor = window.firstResponder as? NSTextView else { return nil }
+        let field = editor.delegate as? NSView ?? editor
+        return (field, caretLine(in: editor).map { field.convert($0, from: editor) } ?? field.bounds)
+    }
+
+    /// The insertion point, from the text's own layout: `firstRect(forCharacterRange:)` is cut to what is in view, so it
+    /// says nothing of a line that has to be scrolled to.
+    private func caretLine(in editor: NSTextView) -> CGRect? {
+        let end = NSMaxRange(editor.selectedRange())
+        let origin = editor.textContainerOrigin
+        var line: CGRect?
+        if let layout = editor.textLayoutManager {
+            guard let place = layout.location(layout.documentRange.location, offsetBy: end) else { return nil }
+            let caret = NSTextRange(location: place)
+            layout.ensureLayout(for: caret)
+            layout.enumerateTextSegments(in: caret, type: .selection, options: .upstreamAffinity) { _, rect, _, _ in
+                line = rect
+                return false
+            }
+        } else if let layout = editor.layoutManager, let container = editor.textContainer {
+            layout.ensureLayout(for: container)
+            if end == (editor.string as NSString).length, layout.extraLineFragmentRect.height > 0 {
+                line = layout.extraLineFragmentRect
+            } else if layout.numberOfGlyphs > 0 {
+                let glyph = min(layout.glyphIndexForCharacter(at: end), layout.numberOfGlyphs - 1)
+                line = layout.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil)
+            }
+        }
+        guard let line, line.height > 0 else { return nil }
+        return line.offsetBy(dx: origin.x, dy: origin.y)
+    }
+
+    /// Whether `editor` is where someone is typing in this surface's window.
+    func isTyping(in editor: Any?) -> Bool {
+        guard let editor = editor as? NSTextView, let window = view?.window else { return false }
+        return window.firstResponder === editor
+    }
+
+    /// Whether the line being typed is in view.
+    func showsFocusedField() -> Bool {
+        typing.map { (field, line) in
+            let seen = field.visibleRect
+            return seen.height > 0 && seen.minY <= line.midY && line.midY <= seen.maxY
+        } ?? false
+    }
+
+    /// Scrolls just enough to bring the field being typed in back into view, or the line being typed when the field is
+    /// taller than its room.
+    func showFocusedField() {
+        guard let (field, line) = typing else { return }
+        let fits = field.bounds.height + 16 <= field.enclosingScrollView?.contentView.bounds.height ?? .infinity
+        field.scrollToVisible((fits ? field.bounds : line).insetBy(dx: 0, dy: -8))
+    }
+    #endif
 }
 
 #if canImport(UIKit)

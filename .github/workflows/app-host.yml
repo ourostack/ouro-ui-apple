@@ -7,6 +7,7 @@ on:
     paths: &inputs
       - "Sources/OuroApp/**"
       - "Sources/OuroA2UI/**"
+      - "Sources/OuroHX/Fold/**"
       - "Tests/OuroAppTests/**"
       - "Examples/OuroAppExample/**"
       - "Package.swift"
@@ -88,3 +89,22 @@ jobs:
             .build/app-host.xcresult
             .build/app-host-test.log
           retention-days: 7
+
+  duo:
+    # Only an iPhone Duo folds, and only the xcode-27 runners have one. They are few, so this runs on main and by hand, never on a
+    # pull request.
+    if: github.event_name != 'pull_request'
+    uses: ./.github/workflows/duo-tour.yml
+    with:
+      name: App host
+      project: Examples/OuroAppExample/OuroAppExample.xcodeproj
+      scheme: OuroAppExample
+      only-testing: |
+        OuroAppExampleUITests/DuoTests
+      prepare: |
+        scripts/install-xcodegen.sh
+        # The script puts XcodeGen on the path of later steps; this is the same step.
+        PATH="$(tail -1 "$GITHUB_PATH"):$PATH"
+        (cd Examples/OuroAppExample && xcodegen generate)
+      build-arguments: OTHER_SWIFT_FLAGS=$(inherited) -DOURO_REQUIRE_HINGE
+      tooling-ref: ${{ github.sha }}

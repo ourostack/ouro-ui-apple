@@ -39,7 +39,7 @@ plugin only Xcode has.
 
 ### A first screen
 
-A settings screen with a validated field, a checkbox, a segmented control and a confirmation sheet. It is a whole app: put it in
+A settings screen with a validated field, a checkbox, a segmented control and a confirmation dialog. It is a whole app: put it in
 your app target, or in `Sources/<YourApp>/App.swift` of a package with the lines above. CI builds it from this README as a new
 app, for the Mac and the iOS Simulator (`scripts/readme-app.sh`).
 
@@ -55,37 +55,46 @@ struct SettingsScreen: View {
     @State private var email = ""
     @State private var news = true
     @State private var appearance: Appearance = .system
-    @State private var nameError: String?
-    @State private var emailError: String?
+    @State private var checked = false
     @State private var confirmDelete = false
 
+    private var nameError: String? {
+        checked && name.trimmingCharacters(in: .whitespaces).isEmpty ? "Enter a display name." : nil
+    }
+    private var emailError: String? {
+        checked && !email.contains("@") ? "Enter an email address, such as jo@example.com." : nil
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            OuroTextField("Display name", text: $name, error: nameError, required: true)
-            OuroTextField("Email", text: $email, error: emailError, type: .email, required: true)
-            OuroCheckbox("Email me about new features", isOn: $news)
-            OuroSegmentedControl("Appearance", selection: $appearance, items: [
-                OuroSegment("System", value: .system),
-                OuroSegment("Light", value: .light),
-                OuroSegment("Dark", value: .dark),
-            ])
-            OuroButton("Save", systemImage: "checkmark", fullWidth: true) { save() }
-            OuroButton("Delete account", systemImage: "trash", tone: .destructive, variant: .outline, fullWidth: true) {
-                confirmDelete = true
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    OuroTextField("Display name", text: $name, error: nameError, required: true)
+                    OuroTextField("Email", text: $email, error: emailError, type: .email, required: true)
+                    OuroCheckbox("Email me about new features", isOn: $news)
+                    OuroSegmentedControl("Appearance", selection: $appearance, items: [
+                        OuroSegment("System", value: .system),
+                        OuroSegment("Light", value: .light),
+                        OuroSegment("Dark", value: .dark),
+                    ])
+                    OuroButton("Save", systemImage: "checkmark", fullWidth: true) { save() }
+                    OuroButton("Delete account", systemImage: "trash", tone: .destructive, variant: .outline, fullWidth: true) {
+                        confirmDelete = true
+                    }
+                }
+                .padding()
             }
+            .navigationTitle("Settings")
         }
-        .padding()
         .ouroColorScheme(appearance == .system ? nil : appearance == .dark ? .dark : .light)
-        .ouroSheet(isPresented: $confirmDelete, title: "Delete your account?", description: "This removes your settings for good.") {
-            EmptyView()
-        } footer: {
-            OuroButton("Delete", systemImage: "trash", tone: .destructive) { confirmDelete = false }
-        }
+        .ouroConfirmDialog(
+            "Delete your account?", isPresented: $confirmDelete, description: "This removes your settings for good.",
+            confirmLabel: "Delete", tone: .destructive
+        ) {}
     }
 
     private func save() {
-        nameError = name.trimmingCharacters(in: .whitespaces).isEmpty ? "Enter a display name." : nil
-        emailError = email.contains("@") ? nil : "Enter an email address, such as jo@example.com."
+        checked = true
         if nameError == nil, emailError == nil { toast("Settings saved", tone: .success) }
     }
 }

@@ -73,8 +73,8 @@ extension View {
 /// What stays at a page's bottom, as the last thing in its scroll view. It is one view wherever it goes, so what is focused or
 /// pressed in it stays so: while it stays, it takes no height of its own, and is drawn in the space the scroll view keeps clear
 /// for it (``OuroPage`` sets that as a safe area, so the system keeps fields and focus clear of it too).
-struct OuroPageFooter<Parts: View>: View {
-    let parts: Parts
+struct OuroPageFooter: View {
+    let parts: AnyView
     let stays: Bool
     let height: CGFloat
     let covered: EdgeInsets

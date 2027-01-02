@@ -19,7 +19,7 @@ every other agent that comes knocking.
 ```swift
 // Package.swift
 platforms: [.iOS(.v18), .macOS(.v15)],
-.package(url: "https://github.com/ourostack/ouro-ui-apple.git", exact: "1.29.0"),
+.package(url: "https://github.com/ourostack/ouro-ui-apple.git", exact: "1.30.1"),
 
 // your target
 .product(name: "OuroHX", package: "ouro-ui-apple"),
@@ -86,7 +86,7 @@ struct SettingsScreen: View {
             }
             .navigationTitle("Settings")
         }
-        .preferredColorScheme(appearance == .system ? nil : appearance == .dark ? .dark : .light)
+        .ouroColorScheme(appearance == .system ? nil : appearance == .dark ? .dark : .light)
         .ouroConfirmDialog(
             "Delete your account?", isPresented: $confirmDelete, description: "This removes your settings for good.",
             confirmLabel: "Delete", tone: .destructive
@@ -113,7 +113,7 @@ Ouro UI is one system with a web half and an Apple half, and each half has a sid
 
 | | Web ([ourostack/ouro-ui](https://github.com/ourostack/ouro-ui)) | Apple (this package) |
 |---|---|---|
-| People (Ouro HX) | React components you copy into your app with the shadcn CLI | `OuroHX`: `OuroButton`, `OuroBadge`, `OuroCard`, `OuroItem`, `OuroTextField`, `OuroOtpField`, `OuroSegmentedControl`, `OuroCheckbox`, `OuroField`, `OuroSwitch`, `OuroSelect`, `OuroRing` (a preview), `OuroTabs`, `OuroDialog`, `OuroConfirmDialog`, `OuroSidebar`, `OuroConversationList`, `OuroMessage`, `OuroMessageList`, `OuroComposer`, `OuroReactionBar`, `OuroMarkdown`, `OuroTable`, `OuroSeparator`, `OuroDescriptionList`, `OuroAvatar`, `OuroSkeleton`, `OuroSpinner`, `OuroProgress`, `OuroPageHeader`, `OuroEmptyState`, `OuroBanner`, `OuroSyncStatus`, `.ouroSheet` and toasts, the spring, the press, haptics and six themes; `OuroFeel` checks how it feels |
+| People (Ouro HX) | React components you copy into your app with the shadcn CLI | `OuroHX`: `OuroButton`, `OuroBadge`, `OuroCard`, `OuroItem`, `OuroTextField`, `OuroOtpField`, `OuroSegmentedControl`, `OuroCheckbox`, `OuroField`, `OuroSwitch`, `OuroSelect`, `OuroRing` (a preview), `OuroTabs`, `OuroDialog`, `OuroConfirmDialog`, `OuroSidebar`, `OuroConversationList`, `OuroMessage`, `OuroMessageList`, `OuroComposer`, `OuroReactionBar`, `OuroMarkdown`, `OuroTable`, `OuroSeparator`, `OuroDescriptionList`, `OuroAvatar`, `OuroSkeleton`, `OuroSpinner`, `OuroProgress`, `OuroPage`, `OuroPageHeader`, `OuroEmptyState`, `OuroBanner`, `OuroSyncStatus`, `.ouroSheet` and toasts, the spring, the press, haptics and six themes; `OuroFeel` checks how it feels |
 | Agents (Ouro AX) | a kit for command lines, HTTP APIs and MCP servers, and an X-ray that calls them from outside | `OuroAX` outcomes shaped like web's, an X-ray for an app's App Intents (`ouro-ax-xray`), and `OuroReins` to drive its screens |
 | Both, from one declaration | a command line, MCP and WebMCP tools and a web control | an App Intent, a SwiftUI button and a Reins action |
 
@@ -311,7 +311,7 @@ ComposedSurface(shown.tree, data: shown.data, onPress: callTool, onHandoff: open
 
 ### An app's own screen (preview)
 
-`OuroScreen` draws a screen of your app from a tree your own code made, so one description of it draws here, on Android and on the web. It can change without notice until an app has shipped with it on all three. The parts of Ouro's a person can use so far are `Screen.Button`, `Screen.Item` (a row) and `Screen.TextField`; parts of your own have names that start with `App.`.
+`OuroScreen` draws a screen of your app from a tree your own code made, so one description of it draws here, on Android and on the web. It can change without notice until an app has shipped with it on all three. The parts of Ouro's a person can use so far are `Screen.Button`, `Screen.Item` (a row) and `Screen.TextField`. `Screen.Page` is a whole page, with its title in the bar and a refresh of its own; parts of your own have names that start with `App.`.
 
 ```swift
 OuroScreen(tree) { event in

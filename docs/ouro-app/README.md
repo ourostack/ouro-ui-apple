@@ -240,6 +240,8 @@ ComposedNode(id: "name", component: "Screen.TextField", props: ["label": .string
 
 The field takes your `text` only when your `edit` is its latest, so you can correct what was typed without undoing what came after.
 
+`Screen.Page` is a whole page and the root of its tree. It brings its own bar, so draw it where no `NavigationStack` is around it. With `refresh`, a person can pull it down, press Command-R or use the action VoiceOver offers, and your code gets one event. The spinner stays until that event is answered and `refreshing` is false.
+
 For a part of your own, tell the catalog what it holds and sends, and tell `OuroAppParts` how it draws:
 
 ```swift

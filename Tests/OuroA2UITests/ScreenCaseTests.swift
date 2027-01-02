@@ -1,5 +1,6 @@
 import Foundation
 @testable import OuroA2UI
+import OuroHX
 import SwiftUI
 import Testing
 
@@ -71,6 +72,7 @@ import Testing
         #expect(Self.trees.count >= 33)
         #expect(Self.events.count >= 72)
         #expect(Self.cases("catalogs").count >= 4)
+        #expect(Self.cases("fills").count >= 12)
     }
 
     @Test(arguments: trees) func aTreesProblems(_ c: Case) throws {
@@ -81,6 +83,12 @@ import Testing
         let screens = Self.file["screens"]!, name = c.json["screen"]!.string!
         let tree = try ComposedNode(json: screens[name]!), drawn = try ComposedNode(json: screens[c.json["drawn"]?.string ?? name]!)
         #expect(written(try Self.catalog().eventProblems(c.json["event"]!, on: tree, drawn: drawn)) == c.problems)
+    }
+
+    /// What is drawn on a colour of the app's own, to the byte.
+    @Test(arguments: cases("fills")) func aFillsColors(_ c: Case) throws {
+        let want = c.json["colors"]!, got = try #require(OuroFillColors(c.json["fill"]!.string!, moreContrast: c.json["moreContrast"] == .bool(true)))
+        #expect([got.fill, got.words, got.hover, got.pressed] == ["fill", "words", "hover", "pressed"].map { want[$0]?.string })
     }
 
     /// Of core's refusers, this kit has only `loadCatalog`: everything else here takes an `A2UICatalog` that it made. It

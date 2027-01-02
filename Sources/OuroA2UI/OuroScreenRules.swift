@@ -40,11 +40,18 @@ extension OuroScreenCatalog {
         if ComposedTree.tooNestedAt(tree) != nil { return problems }
         func fail(_ path: String, _ message: String) { problems.append(ComposedTreeProblem(path: path, message: message)) }
         var seen = Set<[UInt8]>()
-        func visit(_ node: A2UIJSON, _ at: String) {
+        let hasPageTitle = ["Screen.Page", "Screen.TabView"].contains(tree["component"]?.string)
+        func visit(_ node: A2UIJSON, _ at: String, in parent: String?) {
             // The check above has said what is wrong with one that isn't a node.
             guard let o = node.object, let id = o["id"]?.string, let name = o["component"]?.string, let props = o["props"]?.object, let children = o["children"]?.array else { return }
             if !seen.insert(bytes(id)).inserted {
                 fail("\(at)/id", "\(A2UIJSON.string(id).serialized) is another node's id. Fix: give each its own, and never one that meant something else.")
+            }
+            if name == "Screen.Page", !at.isEmpty, parent != "Screen.Tab" {
+                fail("\(at)/component", "Screen.Page is a whole screen, so it holds the others. Fix: make it the root, or a tab's page.")
+            }
+            if name == "Heading", hasPageTitle, props["level"]?.number == 1 {
+                fail("\(at)/props/level", "The page's title is its one level 1 heading. Fix: use level 2 or 3.")
             }
             let part = part(name)
             if let part, let key = part.namedBy {
@@ -62,6 +69,14 @@ extension OuroScreenCatalog {
             }
             if part?.isTyping("change") == true, let edit = props["edit"]?.string, !Self.isEdit(edit) {
                 fail("\(at)/props/edit", "edit is \(A2UIJSON.string(edit).serialized), which isn't the number of an edit. Fix: send back the one its last change had, in digits such as 4, or leave it out.")
+            }
+            for key in part?.alsoSpoken ?? [] {
+                if let words = props[key]?.string, let fault = OuroAccessibleName.fault(words) { fail("\(at)/props/\(key)", "\(key) \(fault)") }
+            }
+            for key in part?.colors ?? [] {
+                if let color = props[key]?.string, !OuroFillColors.isColor(color) {
+                    fail("\(at)/props/\(key)", "\(key) is \(A2UIJSON.string(color).serialized), which isn't a colour. Fix: # and six hex digits, such as #4eac63.")
+                }
             }
             // A child is in one place: a slot that names it, or the part's content.
             var placed = Set<[UInt8]>()
@@ -89,9 +104,9 @@ extension OuroScreenCatalog {
                     fail(there, "\(key) holds the same id twice. Fix: give each its own.")
                 }
             }
-            for (i, child) in children.enumerated() { visit(child, "\(at)/children/\(i)") }
+            for (i, child) in children.enumerated() { visit(child, "\(at)/children/\(i)", in: name) }
         }
-        visit(tree, "")
+        visit(tree, "", in: nil)
         return problems
     }
 
@@ -145,6 +160,10 @@ extension OuroScreenCatalog {
             if node.props["disabled"] == .bool(true) { return no("/id", "\(quoted(id)) is disabled.") }
             if node.component == "Screen.Button", node.props["busy"] == .bool(true) { return no("/id", "\(quoted(id)) is busy.") }
             if node.component == "Screen.Item", node.props["pressable"] != .bool(true) { return no("/id", "\(quoted(id)) isn't pressable.") }
+            if node.component == "Screen.Page", event == "refresh" {
+                if node.props["refreshable"] != .bool(true) { return no("/id", "\(quoted(id)) isn't refreshable.") }
+                if node.props["refreshing"] == .bool(true) { return no("/id", "\(quoted(id)) is refreshing.") }
+            }
             if let cover = topCover(tree), !path.contains(where: { bytes($0.id) == bytes(cover.id) }) { return no("/id", "\(quoted(id)) is behind \(quoted(cover.id)).") }
             let before = drawn.path(to: id)
             guard let last = before.last, bytes(last.component) == bytes(node.component) else { return no("/id", "\(quoted(id)) wasn't on the screen the person acted on.") }

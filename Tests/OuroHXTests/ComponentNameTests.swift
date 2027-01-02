@@ -49,6 +49,7 @@ import Testing
             _ = OuroSidebarSection("", items: [OuroSidebarItem("Inbox", id: 1)])
             _ = OuroSidebar("", selection: Binding<Int?>.constant(nil), sections: [])
             _ = OuroItem("…", onPress: {})
+            _ = OuroPage("…") { EmptyView() }
             _ = OuroItemGroup("") { EmptyView() }
             _ = OuroConversation("🎉", id: 1)
             _ = OuroConversationSection(id: "pinned", title: "")
@@ -74,7 +75,7 @@ import Testing
             #"OuroField's label "Name\n(full)""#, #"OuroSwitch's label "…""#,
             #"OuroTextField's label "Order 3f2504e0-4f89-11d3-9a0c-0305e82c3301""#, #"OuroOtpField's label "······""#, #"OuroSelectOption's label "—""#,
             #"OuroSelect's label """#, #"OuroTab's label "•""#, #"OuroTabs' label """#, #"OuroRingOption's label "👌""#, #"OuroRing's label """#, #"OuroSidebarItem's label "→""#,
-            #"OuroSidebarSection's label """#, #"OuroSidebar's label """#, #"OuroItem's title "…""#, #"OuroItemGroup's label """#,
+            #"OuroSidebarSection's label """#, #"OuroSidebar's label """#, #"OuroItem's title "…""#, #"OuroPage's title "…""#, #"OuroItemGroup's label """#,
             #"OuroConversation's title "🎉""#, #"OuroConversationSection's title """#, #"OuroConversationList's label """#,
             #"OuroMessageList's label """#, #"OuroMessageList's jumpLabel "↓""#, #"OuroReaction's name "👍""#,
             #"OuroReactionBar's label """#, #"OuroReactionBar's moreLabel "+""#, #"OuroComposer's label """#,

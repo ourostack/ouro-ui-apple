@@ -19,6 +19,7 @@ package struct OuroScreenDrawing: View {
     let components: [String: OuroScreenComponent]
     let wanted: OuroScreenFocus?
     let words: OuroScreenWords
+    let answers: OuroScreenAnswers?
     let send: @MainActor (OuroScreenEvent) -> Void
     @State private var typing = OuroScreenTyping()
     @FocusState private var focus: [UInt8]?
@@ -28,11 +29,12 @@ package struct OuroScreenDrawing: View {
 
     /// What a person typed goes to `send` before anything else does. Whoever tells the app something another way asks `words` first.
     package init(tree: ComposedNode, components: [String: OuroScreenComponent], focus wanted: OuroScreenFocus? = nil, words: OuroScreenWords,
-                 send: @escaping @MainActor (OuroScreenEvent) -> Void) {
+                 answers: OuroScreenAnswers? = nil, send: @escaping @MainActor (OuroScreenEvent) -> Void) {
         self.tree = tree
         self.components = components
         self.wanted = wanted
         self.words = words
+        self.answers = answers
         self.send = send
     }
 
@@ -44,7 +46,7 @@ package struct OuroScreenDrawing: View {
     }
 
     package var body: some View {
-        let pen = OuroScreenPen(components: components, typing: typing) { [typing, send] event in
+        let pen = OuroScreenPen(components: components, typing: typing, answers: answers) { [typing, send] event in
             typing.tellBeforeOthers()
             send(event)
         }
@@ -78,6 +80,8 @@ package struct OuroScreenDrawing: View {
 struct OuroScreenPen {
     let components: [String: OuroScreenComponent]
     let typing: OuroScreenTyping
+    /// Says when an event has been answered. Nil when whoever draws this can't tell.
+    let answers: OuroScreenAnswers?
     let send: @MainActor (OuroScreenEvent) -> Void
 }
 
@@ -157,14 +161,22 @@ struct OuroScreenNodeView: View {
         if node.component == "Screen.Item" {
             // It gives its `@label` to its words, which are its one element.
             OuroScreenItem(node: node, pen: pen, focus: focus, spoken: spoken)
+                .modifier(OuroPageRow(id: bytes(node.id)))
         } else if node.component == "Screen.TextField" {
             // So does this, or its Clear button would have the field's name.
             OuroScreenTextField(node: node, field: pen.typing.field(node), send: pen.send, focus: focus, spoken: spoken)
+                .modifier(OuroPageRow(id: bytes(node.id)))
+        } else if node.component == "Screen.Page" {
+            OuroScreenPage(node: node, pen: pen) { OuroScreenChildren(nodes: node.children, pen: pen, focus: focus, spoken: spoken) }
+                // Another page starts at its own top, with no spinner left from the last one.
+                .id(bytes(node.id))
         } else {
             shown
                 .modifier(A2UILabel(label: node.props["@label"]?.string))
                 // What only shows something gives its tap to the pressable row it's in.
                 .allowsHitTesting(!letsTapsThrough || node.canTakeTaps)
+                // A stack's own children say more about where a reader is than the whole of it.
+                .modifier(OuroPageRow(id: bytes(node.id), isOwn: node.component != "Stack"))
         }
     }
 
@@ -241,6 +253,25 @@ private struct OuroScreenItemMedia: View {
                 drawn(node)
             }
         }
+    }
+}
+
+/// `Screen.Page` as Ouro HX's ``OuroPage``.
+private struct OuroScreenPage<Content: View>: View {
+    let node: ComposedNode
+    let pen: OuroScreenPen
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        OuroPage(node.text("title"), fill: node.props["fill"]?.string, layout: OuroPageLayout(rawValue: node.text("layout")) ?? OuroPageMetrics.defaultLayout,
+                 isRefreshing: node.props["refreshing"] == .bool(true), refreshLabel: node.props["refreshLabel"]?.string ?? OuroPageMetrics.refreshLabel,
+                 refreshingLabel: node.props["refreshingLabel"]?.string ?? OuroPageMetrics.refreshingLabel,
+                 onRefresh: node.props["refreshable"] == .bool(true) ? refresh : nil) { content }
+    }
+
+    @MainActor private func refresh() async {
+        let event = OuroScreenEvent(id: node.id, event: "refresh")
+        if let answers = pen.answers { await answers.answer(to: node.id) { pen.send(event) } } else { pen.send(event) }
     }
 }
 

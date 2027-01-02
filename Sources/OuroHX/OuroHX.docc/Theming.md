@@ -7,6 +7,10 @@ Put a theme in the environment and read its colours and radii.
 `.ouroTheme(_:)` sets ``SwiftUICore/EnvironmentValues/ouroTheme`` and ``SwiftUICore/EnvironmentValues/ouroColors``.
 The colours follow the colour scheme and Increase Contrast as they change, and the theme's primary becomes the tint.
 
+For a light and dark setting of the app's own, put `.ouroColorScheme(_:)` at the window's root. Sheets and covers that are
+already open change with it. SwiftUI's `preferredColorScheme` also decides the clock's colour, so a page's own dark bar
+would have a black clock in light mode.
+
 Radii follow web's scale: `theme.radius(.sm)` is `--radius-sm`, `theme.radius(.xl2)` is `--radius-2xl`. Each step is
 the theme's base radius times ``OuroRadius/scale``.
 

@@ -42,6 +42,8 @@ public final class OuroAppHost {
     /// What people typed that the shared code doesn't have yet. It goes first, before anything else the kit tells it.
     let words: OuroScreenWords
 
+    let answers = OuroScreenAnswers()
+
     private let engine: OuroAppEngine
     private let watching: OuroAppWatching
     private var isOpen = false
@@ -70,7 +72,10 @@ public final class OuroAppHost {
 
     // The engine closes in good order and keeps itself until its last save has landed. Until then it still has to hear that the app
     // goes to the background or ends.
-    deinit { engine.close { [watching] in _ = watching } }
+    deinit {
+        engine.close { [watching] in _ = watching }
+        answers.settleAll()
+    }
 
     /// Opens the host where no screen shows, as for work the system wakes the app for. Leave that work with ``OuroAppStore/leaveErrand(_:)``
     /// first. In the background it returns once the system has been asked for time.
@@ -147,10 +152,14 @@ public final class OuroAppHost {
             refusals = refusals.filter { tree.holds($0.key) }
         case .focus(let id): focus = OuroAppFocus(id: id, turn: (focus?.turn ?? 0) + 1)
         case .say(let words): AccessibilityNotification.Announcement(words).post()
-        case .refused(let id): refusals[id, default: 0] += 1
+        case .refused(let id):
+            refusals[id, default: 0] += 1
+            answers.settle(id)
+        case .answered(let id): answers.settle(id)
         case .fallback(let reason):
             fallback = reason
             canCarryOn = false
+            answers.settleAll()
         case .offerTakeover: canCarryOn = true
         }
     }

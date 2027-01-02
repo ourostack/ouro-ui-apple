@@ -131,7 +131,8 @@ A factual sentence is a claim on every surface: Markdown, DocC, code comments, a
 - What happens next is `OuroAppDecisions`, a port of core's `src/app-host-reference.mts`, with no clock, files or screen. A change to it starts in core; then vendor `app-host.cases.json` into `Tests/OuroAppTests/Resources` and its hash into `core-provenance.json`. Every case must pass: name one that can't in `ReferenceCaseTests.pending`, with why.
 - `OuroAppEngine` never waits for the main thread, because the main thread waits for it.
 - It knows no language or script engine, and touches the store only through `OuroAppStorage`, `OuroAppInbox` and `asks/`, where another copy of the app asks for the store.
-- `.github/workflows/app-host.yml` runs its tests on a Mac and an iPhone simulator, and the example app, on pull requests too.
+- `.github/workflows/app-host.yml` runs its tests on a Mac and an iPhone simulator, the share sheet's on an iPad too, and the example app, on pull requests too.
+- `OuroAppPages` opens the share sheet and the text page, one at a time. Tests give it pages of their own through `OuroAppPageSystem`, so none opens on the Mac they run on.
 
 ## The idea board
 

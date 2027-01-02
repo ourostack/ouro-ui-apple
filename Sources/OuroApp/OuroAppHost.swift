@@ -40,6 +40,8 @@ public final class OuroAppHost {
     private(set) var refusals: [String: Int] = [:]
 
     private let engine: OuroAppEngine
+    /// Where each part is, for a page of the system's that points at one.
+    @ObservationIgnored let parts = OuroScreenPlaces()
     private let watching: OuroAppWatching
     private var isOpen = false
 
@@ -52,7 +54,7 @@ public final class OuroAppHost {
         let relay = OuroAppRelay()
         let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "OuroApp", category: "OuroApp")
         engine = OuroAppEngine(store: store, jobs: jobs, rules: rules, device: Self.deviceNow(), calendar: OuroAppWatching.calendar,
-                               awaitsHinge: OuroHingeReading.isExpected, show: { shown in
+                               awaitsHinge: OuroHingeReading.isExpected, pages: OuroAppPages(system: OuroAppSystem(parts: parts)), show: { shown in
             // The main queue keeps their order.
             DispatchQueue.main.async { MainActor.assumeIsolated { relay.host?.take(shown) } }
         }, report: { words in
@@ -98,7 +100,11 @@ public final class OuroAppHost {
     }
 
     /// `drawn` is the tree the part was drawn from.
-    func send(_ event: OuroAppEvent, drawn: ComposedNode) { engine.send(event, drawn: drawn) }
+    func send(_ event: OuroAppEvent, drawn: ComposedNode) {
+        // Typing isn't a press.
+        if event.name != "change" { parts.press(event.id) }
+        engine.send(event, drawn: drawn)
+    }
 
     func carryOn() { engine.carryOn() }
 

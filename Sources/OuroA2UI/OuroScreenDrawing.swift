@@ -131,11 +131,13 @@ struct OuroScreenNodeView: View {
         if node.component == "Screen.Item" {
             // It gives its `@label` to its words, which are its one element.
             OuroScreenItem(node: node, pen: pen, focus: focus, spoken: spoken)
+                .modifier(OuroScreenPlace(id: node.props["pressable"] == .bool(true) ? node.id : nil))
         } else {
             shown
                 .modifier(A2UILabel(label: node.props["@label"]?.string))
                 // What only shows something gives its tap to the pressable row it's in.
                 .allowsHitTesting(!letsTapsThrough || node.canTakeTaps)
+                .modifier(OuroScreenPlace(id: node.component == "Screen.Button" || node.component.hasPrefix("App.") ? node.id : nil))
         }
     }
 

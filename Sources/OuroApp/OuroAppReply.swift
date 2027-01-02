@@ -246,6 +246,13 @@ extension OuroAppReply {
         case "action":
             guard only("name", "input"), let name = fields["name"]?.string, let input = fields["input"] else { return nil }
             return .action(name: name, input)
+        case "share", "compose":
+            // A field that's there must be text.
+            let texts = fields.compactMapValues(\.string)
+            guard texts.count == fields.count else { return nil }
+            if kind == "share" { return only("text", "url", "subject") ? .share(text: texts["text"], url: texts["url"], subject: texts["subject"]) : nil }
+            guard only("text", "to", "subject"), let text = texts["text"] else { return nil }
+            return .compose(text: text, to: texts["to"], subject: texts["subject"])
         default: return nil
         }
     }

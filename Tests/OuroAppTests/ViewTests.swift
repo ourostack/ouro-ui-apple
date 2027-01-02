@@ -89,7 +89,7 @@ private struct TestScreen: View {
 #if canImport(UIKit)
 import UIKit
 
-@MainActor private final class TestWindow {
+@MainActor final class TestWindow {
     private var window: UIWindow?
 
     init(_ view: some View) {
@@ -108,7 +108,7 @@ import UIKit
 #else
 import AppKit
 
-@MainActor private final class TestWindow {
+@MainActor final class TestWindow {
     private var window: NSWindow?
 
     init(_ view: some View) {

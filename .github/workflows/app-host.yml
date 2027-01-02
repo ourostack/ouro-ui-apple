@@ -41,7 +41,19 @@ jobs:
           grep -qE 'Test run with [1-9][0-9]* tests' "$RUNNER_TEMP/tests.txt"
 
   iphone:
-    name: OuroApp's tests and its example app on an iPhone (free macos-26)
+    name: ${{ matrix.name }} (free macos-26)
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - family: iPhone
+            name: OuroApp's tests and its example app on an iPhone
+          # An iPad shows the share sheet as a popover, which stops the app when it points at nothing.
+          - family: iPad
+            name: OuroApp's share sheet on an iPad
+            only: -only-testing:OuroAppHostTests/SheetTests
+    env:
+      OURO_SIM_FAMILY: ${{ matrix.family }}
     runs-on: ${{ github.ref == 'refs/heads/main' && 'macos-26' || 'macos-latest' }}
     timeout-minutes: 60
     steps:
@@ -66,8 +78,10 @@ jobs:
           set -u
           status=0
           xcodebuild test-without-building -project Examples/OuroAppExample/OuroAppExample.xcodeproj -scheme OuroAppExample \
-            -destination "id=$UDID" -derivedDataPath .build/app-host -parallel-testing-enabled NO \
+            -destination "id=$UDID" -derivedDataPath .build/app-host -parallel-testing-enabled NO ${{ matrix.only }} \
             -resultBundlePath .build/app-host.xcresult > .build/app-host-test.log 2>&1 || status=$?
+          # Tests that never ran can still end in success.
+          grep -qE 'Test run with [1-9][0-9]* tests' .build/app-host-test.log || { echo "error: no test ran"; status=1; }
           grep -E "error:|failed|passed|Expectation|saved [0-9]|TEST (EXECUTE )?(SUCCEEDED|FAILED)" .build/app-host-test.log | tail -60
           exit "$status"
       - name: The example's pictures
@@ -77,14 +91,14 @@ jobs:
         if: always()
         continue-on-error: true
         with:
-          name: app-host-pictures
+          name: app-host-pictures-${{ matrix.family }}
           path: .build/app-host-pictures
           retention-days: 7
       - uses: actions/upload-artifact@v4
         if: failure()
         continue-on-error: true
         with:
-          name: app-host-failed
+          name: app-host-failed-${{ matrix.family }}
           path: |
             .build/app-host.xcresult
             .build/app-host-test.log

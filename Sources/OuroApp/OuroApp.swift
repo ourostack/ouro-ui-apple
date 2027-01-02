@@ -38,6 +38,7 @@ public struct OuroApp<Screen: View, Fallback: View>: View {
                 host.update(textSize: now.textSize, reducedMotion: now.reducedMotion)
             }
             .ouroHinge(Binding { .none } set: { host.hingeIs($0) })
+            .environment(\.ouroScreenPlaces, host.parts)
             .onAppear { host.appeared() }
             .onOpenURL { host.open($0) }
     }
@@ -69,6 +70,13 @@ public struct OuroApp<Screen: View, Fallback: View>: View {
             host?.send(event, drawn: tree)
         }
     }
+}
+
+extension View {
+    /// Says which part of the tree this view draws, in a screen you draw yourself. ``OuroAppParts`` does it for you.
+    ///
+    /// On an iPad and a Mac, the share sheet points at the part the person last pressed. Without this it opens in the middle.
+    public func ouroAppPart(_ id: String) -> some View { modifier(OuroScreenPlace(id: id)) }
 }
 
 /// One screen to draw, and the way to answer it.

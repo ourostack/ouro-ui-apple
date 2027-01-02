@@ -43,9 +43,9 @@ import Testing
 
     @Test func everyCasePasses() throws {
         let file = try Self.file()
-        #expect(file["version"] == "3.2.0")
+        #expect(file["version"] == "3.3.0")
         let cases = try #require(file["cases"]?.array)
-        #expect(cases.count >= 161)
+        #expect(cases.count >= 165)
         var ids: Set<String> = []
         for item in cases {
             let id = try #require(item["id"]?.string)
@@ -267,6 +267,7 @@ enum CaseJSON {
             case "foldedShut": return .device(.foldedShut(try #require(value.bool as Bool?)))
             default: throw CaseError("unknown device change")
             }
+        case "wake": return .wake
         case let type: throw CaseError("a kit never sends the host \(type)")
         }
     }
@@ -310,6 +311,8 @@ enum CaseJSON {
 
     private static func node(_ node: ComposedNode) throws -> OuroAppValue { try OuroAppValue(json: Data(node.json.serialized.utf8)) }
 
+    private static func texts(_ fields: [String: String?]) -> OuroAppValue { .object(fields.compactMapValues { $0.map(OuroAppValue.string) }) }
+
     static func job(_ job: OuroAppJob) -> OuroAppValue {
         let input: OuroAppValue = switch job.work {
         case .request(let request):
@@ -324,6 +327,8 @@ enum CaseJSON {
         case .keyWrite(let key, let bytes): ["key": .string(key), "bytes": .bytes(bytes)]
         case .random(let count): ["count": .integer(Int64(count))]
         case .action(let name, let input): ["name": .string(name), "input": input]
+        case .share(let text, let url, let subject): texts(["text": text, "url": url, "subject": subject])
+        case .compose(let text, let to, let subject): texts(["text": text, "to": to, "subject": subject])
         case .app(_, let input): input
         }
         var out: [String: OuroAppValue] = ["id": .string(job.id), "kind": .string(job.work.kind), "input": input]

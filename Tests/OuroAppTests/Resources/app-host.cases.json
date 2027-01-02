@@ -1,5 +1,5 @@
 {
-  "version": "3.2.0",
+  "version": "3.3.0",
   "parts": {"App.Note":{"description":"Words a person writes.","namedBy":"label","props":{"label":{"description":"What to write.","required":true,"type":{"kind":"string"}},"text":{"description":"What it says.","type":{"kind":"string"}},"edit":{"description":"The edit that text answers.","type":{"kind":"string"}},"disabled":{"description":"Can't be written in.","type":{"kind":"boolean","default":false}}},"events":{"submit":{"description":"A person sent it.","value":{"text":{"description":"Its words.","type":"string"},"edit":{"description":"The edit's number.","type":"number"}}},"change":{"description":"What it says now.","value":{"text":{"description":"Its words.","type":"string"},"edit":{"description":"The edit's number.","type":"number"}}}}}},
   "packets": [
     {"why":"start's 32 bytes","to":"brain","value":{"v":3,"now":1,"type":"start","capabilities":[],"link":null,"seed":{"$bytes":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="},"device":{"timeZone":{"name":"UTC","from":-8640000000000000,"until":8640000000000000,"offsetSeconds":0,"transitions":[]},"firstDayOfWeek":7,"language":"en","network":"online","textSize":1,"reducedMotion":false}},"json":{"v":3,"now":1,"type":"start","capabilities":[],"link":null,"seed":0,"device":{"timeZone":{"name":"UTC","from":-8640000000000000,"until":8640000000000000,"offsetSeconds":0,"transitions":[]},"firstDayOfWeek":7,"language":"en","network":"online","textSize":1,"reducedMotion":false}},"bytes":["AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="]},
@@ -5139,6 +5139,246 @@
         },
         {
           "input": {"type":"reply","generation":1,"now":8,"reply":{"v":3}},
+          "expect": {"effects":[]}
+        }
+      ]
+    },
+    {
+      "id": "shares-and-texts",
+      "description": "A person invites somebody. The brain hears what came of it: sent, closed, or unknown when the system can't say. An answer of plain true is reported and refused, and so is a share with nothing in it. A platform with no texts answers unsupported. An open text doesn't hold the lock: the app in the back lets go, and what came of it waits until the app is back.",
+      "covers": ["bad-result-refused","unknown-job-unsupported","back-lets-go-after-its-saves"],
+      "steps": [
+        {
+          "input": {"type":"open","platform":"phone","now":1,"lock":"acquired","store":{"revision":1,"unprovedStarts":0,"inbox":[]},"start":{"v":3,"now":1,"type":"start","capabilities":[],"link":null,"seed":{"$bytes":"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE="},"device":{"timeZone":{"name":"UTC","from":-8640000000000000,"until":8640000000000000,"offsetSeconds":0,"transitions":[]},"firstDayOfWeek":7,"language":"en","network":"online","textSize":1,"reducedMotion":false}}},
+          "expect": {"effects":[{"type":"lock","action":"acquire"},{"type":"persist-starts","count":1},{"type":"send","message":{"v":3,"now":1,"type":"start","capabilities":[],"link":null,"seed":{"$bytes":"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE="},"device":{"timeZone":{"name":"UTC","from":-8640000000000000,"until":8640000000000000,"offsetSeconds":0,"transitions":[]},"firstDayOfWeek":7,"language":"en","network":"online","textSize":1,"reducedMotion":false}}}],"state":{"phase":"running","lock":"held","revision":1,"generation":1}}
+        },
+        {
+          "input": {"type":"reply","generation":1,"now":2,"reply":{"v":3,"jobs":[{"id":"link","kind":"share","input":{"text":"Join me","url":"https://example.com/i/ab"}}]}},
+          "expect": {"effects":[{"type":"start-job","job":{"id":"link","kind":"share","input":{"text":"Join me","url":"https://example.com/i/ab"}}}]}
+        },
+        {
+          "input": {"type":"job-result","id":"link","generation":1,"answer":{"ok":true,"value":"sent"},"now":3},
+          "expect": {"effects":[{"type":"send","message":{"v":3,"now":3,"type":"answer","id":"link","result":{"ok":true,"value":"sent"}}}]}
+        },
+        {
+          "input": {"type":"reply","generation":1,"now":4,"reply":{"v":3,"jobs":[{"id":"number","kind":"compose","input":{"to":"+1 (555) 010-0100","text":"Join me: https://example.com/i/ab"}}]}},
+          "expect": {"effects":[{"type":"start-job","job":{"id":"number","kind":"compose","input":{"to":"+1 (555) 010-0100","text":"Join me: https://example.com/i/ab"}}}]}
+        },
+        {
+          "input": {"type":"job-result","id":"number","generation":1,"answer":{"ok":true,"value":"closed"},"now":5},
+          "expect": {"effects":[{"type":"send","message":{"v":3,"now":5,"type":"answer","id":"number","result":{"ok":true,"value":"closed"}}}]}
+        },
+        {
+          "input": {"type":"reply","generation":1,"now":6,"reply":{"v":3,"jobs":[{"id":"anyone","kind":"compose","input":{"text":"Join me: https://example.com/i/ab"}}]}},
+          "expect": {"effects":[{"type":"start-job","job":{"id":"anyone","kind":"compose","input":{"text":"Join me: https://example.com/i/ab"}}}]}
+        },
+        {
+          "input": {"type":"job-result","id":"anyone","generation":1,"answer":{"ok":true,"value":"unknown"},"now":7},
+          "expect": {"effects":[{"type":"send","message":{"v":3,"now":7,"type":"answer","id":"anyone","result":{"ok":true,"value":"unknown"}}}]}
+        },
+        {
+          "input": {"type":"reply","generation":1,"now":8,"reply":{"v":3,"jobs":[{"id":"yes","kind":"share","input":{"text":"Join me","url":"https://example.com/i/ab"}}]}},
+          "expect": {"effects":[{"type":"start-job","job":{"id":"yes","kind":"share","input":{"text":"Join me","url":"https://example.com/i/ab"}}}]}
+        },
+        {
+          "input": {"type":"job-result","id":"yes","generation":1,"answer":{"ok":true,"value":true},"now":9},
+          "expect": {"effects":[{"type":"report"},{"type":"send","message":{"v":3,"now":9,"type":"answer","id":"yes","result":{"ok":false,"error":"refused"}}}]}
+        },
+        {
+          "input": {"type":"reply","generation":1,"now":10,"reply":{"v":3,"jobs":[{"id":"empty","kind":"share","input":{}}]}},
+          "expect": {"effects":[{"type":"report"},{"type":"send","message":{"v":3,"now":10,"type":"answer","id":"empty","result":{"ok":false,"error":"refused"}}}]}
+        },
+        {
+          "input": {"type":"reply","generation":1,"now":11,"reply":{"v":3,"jobs":[{"id":"none","kind":"compose","input":{"to":"pal@example.com","text":"Join me: https://example.com/i/ab"}}]}},
+          "expect": {"effects":[{"type":"start-job","job":{"id":"none","kind":"compose","input":{"to":"pal@example.com","text":"Join me: https://example.com/i/ab"}}}]}
+        },
+        {
+          "input": {"type":"job-result","id":"none","generation":1,"answer":{"ok":false,"error":"unsupported"},"now":12},
+          "expect": {"effects":[{"type":"send","message":{"v":3,"now":12,"type":"answer","id":"none","result":{"ok":false,"error":"unsupported"}}}]}
+        },
+        {
+          "input": {"type":"reply","generation":1,"now":13,"reply":{"v":3,"jobs":[{"id":"away","kind":"compose","input":{"to":"pal@example.com","text":"Join me: https://example.com/i/ab"}}]}},
+          "expect": {"effects":[{"type":"start-job","job":{"id":"away","kind":"compose","input":{"to":"pal@example.com","text":"Join me: https://example.com/i/ab"}}}]}
+        },
+        {
+          "input": {"type":"message","message":{"v":3,"now":14,"type":"life","state":"background"}},
+          "expect": {"effects":[{"type":"send","message":{"v":3,"now":14,"type":"life","state":"background"}}]}
+        },
+        {
+          "input": {"type":"reply","generation":1,"now":15,"reply":{"v":3}},
+          "expect": {"effects":[{"type":"persist-starts","count":0},{"type":"lock","action":"release"}],"state":{"phase":"background","lock":"released"}}
+        },
+        {
+          "input": {"type":"job-result","id":"away","generation":1,"answer":{"ok":true,"value":"sent"},"now":16},
+          "expect": {"effects":[]}
+        },
+        {
+          "input": {"type":"message","message":{"v":3,"now":17,"type":"life","state":"foreground"}},
+          "expect": {"effects":[{"type":"lock","action":"acquire"}],"state":{"phase":"waiting","lock":"waiting"}}
+        },
+        {
+          "input": {"type":"lock-acquired","now":18,"store":{"revision":1,"unprovedStarts":0,"inbox":[]},"start":{"v":3,"now":18,"type":"start","capabilities":[],"link":null,"seed":{"$bytes":"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE="},"device":{"timeZone":{"name":"UTC","from":-8640000000000000,"until":8640000000000000,"offsetSeconds":0,"transitions":[]},"firstDayOfWeek":7,"language":"en","network":"online","textSize":1,"reducedMotion":false}}},
+          "expect": {"effects":[{"type":"send","message":{"v":3,"now":16,"type":"answer","id":"away","result":{"ok":true,"value":"sent"}}}],"state":{"phase":"running","lock":"held"}}
+        },
+        {
+          "input": {"type":"reply","generation":1,"now":19,"reply":{"v":3}},
+          "expect": {"effects":[{"type":"send","message":{"v":3,"now":17,"type":"life","state":"foreground"}}]}
+        },
+        {
+          "input": {"type":"reply","generation":1,"now":20,"reply":{"v":3}},
+          "expect": {"effects":[]}
+        }
+      ]
+    },
+    {
+      "id": "one-system-page-at-a-time",
+      "description": "A share sheet is open. Another share or a text asked for meanwhile is refused, in the same reply or a later one, and never opened afterwards. Once the first has closed, the next opens, whatever else is running. New jobs begin before cancelled ones stop, so a share asked for in the reply that cancels an open text is refused too, and one asked for after that opens. None opens while the app is in the back or closing, even one marked finish.",
+      "covers": ["one-system-page-in-front"],
+      "steps": [
+        {
+          "input": {"type":"open","platform":"phone","now":1,"lock":"acquired","store":{"revision":1,"unprovedStarts":0,"inbox":[]},"start":{"v":3,"now":1,"type":"start","capabilities":[],"link":null,"seed":{"$bytes":"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE="},"device":{"timeZone":{"name":"UTC","from":-8640000000000000,"until":8640000000000000,"offsetSeconds":0,"transitions":[]},"firstDayOfWeek":7,"language":"en","network":"online","textSize":1,"reducedMotion":false}}},
+          "expect": {"effects":[{"type":"lock","action":"acquire"},{"type":"persist-starts","count":1},{"type":"send","message":{"v":3,"now":1,"type":"start","capabilities":[],"link":null,"seed":{"$bytes":"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE="},"device":{"timeZone":{"name":"UTC","from":-8640000000000000,"until":8640000000000000,"offsetSeconds":0,"transitions":[]},"firstDayOfWeek":7,"language":"en","network":"online","textSize":1,"reducedMotion":false}}}],"state":{"phase":"running","lock":"held","revision":1,"generation":1}}
+        },
+        {
+          "input": {"type":"reply","generation":1,"now":2,"reply":{"v":3,"jobs":[{"id":"file","kind":"file-read","input":{"path":"log"}},{"id":"first","kind":"share","input":{"text":"Join me","url":"https://example.com/i/ab"}},{"id":"same-reply","kind":"compose","input":{"text":"Join me: https://example.com/i/ab"}}]}},
+          "expect": {"effects":[{"type":"start-job","job":{"id":"file","kind":"file-read","input":{"path":"log"}}},{"type":"start-job","job":{"id":"first","kind":"share","input":{"text":"Join me","url":"https://example.com/i/ab"}}},{"type":"send","message":{"v":3,"now":2,"type":"answer","id":"same-reply","result":{"ok":false,"error":"refused"}}}]}
+        },
+        {
+          "input": {"type":"reply","generation":1,"now":3,"reply":{"v":3,"jobs":[{"id":"later","kind":"share","input":{"text":"Join me","url":"https://example.com/i/ab"}}]}},
+          "expect": {"effects":[{"type":"send","message":{"v":3,"now":3,"type":"answer","id":"later","result":{"ok":false,"error":"refused"}}}]}
+        },
+        {
+          "input": {"type":"reply","generation":1,"now":4,"reply":{"v":3}},
+          "expect": {"effects":[]}
+        },
+        {
+          "input": {"type":"job-result","id":"first","generation":1,"answer":{"ok":true,"value":"closed"},"now":5},
+          "expect": {"effects":[{"type":"send","message":{"v":3,"now":5,"type":"answer","id":"first","result":{"ok":true,"value":"closed"}}}]}
+        },
+        {
+          "input": {"type":"reply","generation":1,"now":6,"reply":{"v":3,"jobs":[{"id":"next","kind":"compose","input":{"text":"Join me: https://example.com/i/ab"}}]}},
+          "expect": {"effects":[{"type":"start-job","job":{"id":"next","kind":"compose","input":{"text":"Join me: https://example.com/i/ab"}}}]}
+        },
+        {
+          "input": {"type":"message","message":{"v":3,"now":7,"type":"wake"}},
+          "expect": {"effects":[{"type":"send","message":{"v":3,"now":7,"type":"wake"}}]}
+        },
+        {
+          "input": {"type":"reply","generation":1,"now":7,"reply":{"v":3,"jobs":[{"id":"instead","kind":"share","input":{"text":"Join me","url":"https://example.com/i/ab"}}],"cancel":["next"]}},
+          "expect": {"effects":[{"type":"cancel-job","id":"next"},{"type":"send","message":{"v":3,"now":7,"type":"answer","id":"instead","result":{"ok":false,"error":"refused"}}}]}
+        },
+        {
+          "input": {"type":"reply","generation":1,"now":7,"reply":{"v":3}},
+          "expect": {"effects":[{"type":"send","message":{"v":3,"now":7,"type":"answer","id":"next","result":{"ok":false,"error":"cancelled"}}}]}
+        },
+        {
+          "input": {"type":"reply","generation":1,"now":7,"reply":{"v":3,"jobs":[{"id":"after","kind":"share","input":{"text":"Join me","url":"https://example.com/i/ab"}}]}},
+          "expect": {"effects":[{"type":"start-job","job":{"id":"after","kind":"share","input":{"text":"Join me","url":"https://example.com/i/ab"}}}]}
+        },
+        {
+          "input": {"type":"job-result","id":"after","generation":1,"answer":{"ok":true,"value":"sent"},"now":8},
+          "expect": {"effects":[{"type":"send","message":{"v":3,"now":8,"type":"answer","id":"after","result":{"ok":true,"value":"sent"}}}]}
+        },
+        {
+          "input": {"type":"reply","generation":1,"now":8,"reply":{"v":3}},
+          "expect": {"effects":[]}
+        },
+        {
+          "input": {"type":"message","message":{"v":3,"now":9,"type":"life","state":"background"}},
+          "expect": {"effects":[{"type":"send","message":{"v":3,"now":9,"type":"life","state":"background"}}]}
+        },
+        {
+          "input": {"type":"reply","generation":1,"now":10,"reply":{"v":3,"jobs":[{"id":"in-back","kind":"share","input":{"text":"Join me","url":"https://example.com/i/ab"}}]}},
+          "expect": {"effects":[{"type":"send","message":{"v":3,"now":10,"type":"answer","id":"in-back","result":{"ok":false,"error":"refused"}}}]}
+        },
+        {
+          "input": {"type":"reply","generation":1,"now":11,"reply":{"v":3}},
+          "expect": {"effects":[{"type":"persist-starts","count":0},{"type":"lock","action":"release"}],"state":{"phase":"background","lock":"released"}}
+        },
+        {
+          "input": {"type":"message","message":{"v":3,"now":12,"type":"life","state":"foreground"}},
+          "expect": {"effects":[{"type":"lock","action":"acquire"}],"state":{"phase":"waiting","lock":"waiting"}}
+        },
+        {
+          "input": {"type":"lock-acquired","now":13,"store":{"revision":1,"unprovedStarts":0,"inbox":[]},"start":{"v":3,"now":13,"type":"start","capabilities":[],"link":null,"seed":{"$bytes":"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE="},"device":{"timeZone":{"name":"UTC","from":-8640000000000000,"until":8640000000000000,"offsetSeconds":0,"transitions":[]},"firstDayOfWeek":7,"language":"en","network":"online","textSize":1,"reducedMotion":false}}},
+          "expect": {"effects":[{"type":"send","message":{"v":3,"now":12,"type":"life","state":"foreground"}}],"state":{"phase":"running","lock":"held"}}
+        },
+        {
+          "input": {"type":"reply","generation":1,"now":14,"reply":{"v":3}},
+          "expect": {"effects":[]}
+        },
+        {
+          "input": {"type":"message","message":{"v":3,"now":15,"type":"life","state":"closing"}},
+          "expect": {"effects":[{"type":"send","message":{"v":3,"now":15,"type":"life","state":"closing"}}]}
+        },
+        {
+          "input": {"type":"reply","generation":1,"now":16,"reply":{"v":3,"jobs":[{"id":"at-the-end","kind":"share","input":{"text":"Join me","url":"https://example.com/i/ab"},"finish":true}]}},
+          "expect": {"effects":[{"type":"cancel-job","id":"file"},{"type":"drop-brain"},{"type":"lock","action":"release"}],"state":{"phase":"stopped","lock":"released"}}
+        }
+      ]
+    },
+    {
+      "id": "closing-ends-an-open-share",
+      "description": "The app closes with a share sheet open. It is marked finish, and is stopped all the same: a person could leave it open for hours, and the lock would stay held for as long.",
+      "covers": ["closing-cancels-the-rest"],
+      "steps": [
+        {
+          "input": {"type":"open","platform":"phone","now":1,"lock":"acquired","store":{"revision":1,"unprovedStarts":0,"inbox":[]},"start":{"v":3,"now":1,"type":"start","capabilities":[],"link":null,"seed":{"$bytes":"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE="},"device":{"timeZone":{"name":"UTC","from":-8640000000000000,"until":8640000000000000,"offsetSeconds":0,"transitions":[]},"firstDayOfWeek":7,"language":"en","network":"online","textSize":1,"reducedMotion":false}}},
+          "expect": {"effects":[{"type":"lock","action":"acquire"},{"type":"persist-starts","count":1},{"type":"send","message":{"v":3,"now":1,"type":"start","capabilities":[],"link":null,"seed":{"$bytes":"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE="},"device":{"timeZone":{"name":"UTC","from":-8640000000000000,"until":8640000000000000,"offsetSeconds":0,"transitions":[]},"firstDayOfWeek":7,"language":"en","network":"online","textSize":1,"reducedMotion":false}}}],"state":{"phase":"running","lock":"held","revision":1,"generation":1}}
+        },
+        {
+          "input": {"type":"reply","generation":1,"now":2,"reply":{"v":3,"jobs":[{"id":"open","kind":"share","input":{"text":"Join me","url":"https://example.com/i/ab"},"finish":true}]}},
+          "expect": {"effects":[{"type":"start-job","job":{"id":"open","kind":"share","input":{"text":"Join me","url":"https://example.com/i/ab"},"finish":true}}]}
+        },
+        {
+          "input": {"type":"message","message":{"v":3,"now":3,"type":"life","state":"closing"}},
+          "expect": {"effects":[{"type":"send","message":{"v":3,"now":3,"type":"life","state":"closing"}}]}
+        },
+        {
+          "input": {"type":"reply","generation":1,"now":4,"reply":{"v":3}},
+          "expect": {"effects":[{"type":"cancel-job","id":"open"},{"type":"drop-brain"},{"type":"persist-starts","count":0},{"type":"lock","action":"release"}],"state":{"phase":"stopped","lock":"released"}}
+        }
+      ]
+    },
+    {
+      "id": "no-system-page-over-store-in-use",
+      "description": "Another tab takes over while the brain is still answering, and the person comes back to this one. The page for store-in-use shows, so a share the late reply asks for is refused: nobody can see what it is about. The brain hears that once the lock is back.",
+      "covers": ["one-system-page-in-front"],
+      "steps": [
+        {
+          "input": {"type":"open","platform":"web","now":1,"lock":"acquired","store":{"revision":1,"unprovedStarts":0,"inbox":[]},"start":{"v":3,"now":1,"type":"start","capabilities":[],"link":null,"seed":{"$bytes":"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE="},"device":{"timeZone":{"name":"UTC","from":-8640000000000000,"until":8640000000000000,"offsetSeconds":0,"transitions":[]},"firstDayOfWeek":7,"language":"en","network":"online","textSize":1,"reducedMotion":false}}},
+          "expect": {"effects":[{"type":"lock","action":"acquire"},{"type":"send","message":{"v":3,"now":1,"type":"start","capabilities":[],"link":null,"seed":{"$bytes":"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE="},"device":{"timeZone":{"name":"UTC","from":-8640000000000000,"until":8640000000000000,"offsetSeconds":0,"transitions":[]},"firstDayOfWeek":7,"language":"en","network":"online","textSize":1,"reducedMotion":false}}}],"state":{"phase":"running","lock":"held","revision":1,"generation":1}}
+        },
+        {
+          "input": {"type":"reply","generation":1,"now":2,"reply":{"v":3}},
+          "expect": {"effects":[]}
+        },
+        {
+          "input": {"type":"takeover-asked","now":3},
+          "expect": {"effects":[{"type":"send","message":{"v":3,"now":3,"type":"life","state":"background"}}]}
+        },
+        {
+          "input": {"type":"message","message":{"v":3,"now":4,"type":"life","state":"foreground"}},
+          "expect": {"effects":[]}
+        },
+        {
+          "input": {"type":"clock","now":2003,"ran":2000,"start":{"v":3,"now":2003,"type":"start","capabilities":[],"link":null,"seed":{"$bytes":"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE="},"device":{"timeZone":{"name":"UTC","from":-8640000000000000,"until":8640000000000000,"offsetSeconds":0,"transitions":[]},"firstDayOfWeek":7,"language":"en","network":"online","textSize":1,"reducedMotion":false}}},
+          "expect": {"effects":[{"type":"lock","action":"release"},{"type":"fallback","reason":"store-in-use"},{"type":"offer-takeover"},{"type":"lock","action":"acquire"}],"state":{"phase":"waiting","lock":"waiting"}}
+        },
+        {
+          "input": {"type":"reply","generation":1,"now":2004,"reply":{"v":3,"jobs":[{"id":"late","kind":"share","input":{"text":"Join me","url":"https://example.com/i/ab"}}]}},
+          "expect": {"effects":[]}
+        },
+        {
+          "input": {"type":"lock-acquired","now":2005,"store":{"revision":1,"unprovedStarts":0,"inbox":[]},"start":{"v":3,"now":2005,"type":"start","capabilities":[],"link":null,"seed":{"$bytes":"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE="},"device":{"timeZone":{"name":"UTC","from":-8640000000000000,"until":8640000000000000,"offsetSeconds":0,"transitions":[]},"firstDayOfWeek":7,"language":"en","network":"online","textSize":1,"reducedMotion":false}}},
+          "expect": {"effects":[{"type":"send","message":{"v":3,"now":4,"type":"life","state":"foreground"}}],"state":{"phase":"running","lock":"held"}}
+        },
+        {
+          "input": {"type":"reply","generation":1,"now":2006,"reply":{"v":3}},
+          "expect": {"effects":[{"type":"send","message":{"v":3,"now":2004,"type":"answer","id":"late","result":{"ok":false,"error":"refused"}}}]}
+        },
+        {
+          "input": {"type":"reply","generation":1,"now":2007,"reply":{"v":3}},
           "expect": {"effects":[]}
         }
       ]

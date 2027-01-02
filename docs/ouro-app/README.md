@@ -144,6 +144,8 @@ Shared code in another language gets `try message.packed()` and answers with `Ou
 | `.settingRead(key:)`, `.settingWrite(key:, value)`, `.settingDelete(key:)` | A small value, as an `OuroAppValue` | 5 seconds |
 | `.keyRead(key:)`, `.keyWrite(key:, data)`, `.keyDelete(key:)` | A secret in the Keychain, as `Data` | 5 seconds |
 | `.random(count:)` | Random bytes, up to 65,536, as `Data` | 1 second |
+| `.share(text:, url:, subject:)` | The system's share sheet, with a text, an `https` link or both | Never: it waits for the person |
+| `.compose(text:, to:, subject:)` | A text that's already written, for the person to send | Never: it waits for the person |
 | `.action` | Something your app does for people on every platform, by the same name | 30 seconds, or what you say |
 | `.app` | A kind of your own, named `App.` and a word, such as a camera | 30 seconds, or what you say |
 
@@ -155,6 +157,16 @@ Every job is answered once, except one that uses an id again, one from before a 
 - **After a delete, reading fails with `missing`,** and so does deleting again.
 - **A request answers with `status`, `headers` and `body`, whatever the status.** The names in `headers` are lowercase. A 500 is `.ok` with `status` 500. `.failed` means there's no whole answer, or the address can't be used.
 - **The host sends a request once.** To try again, your shared code asks again with the same `retryableAs:` id, so that the server can drop a repeat.
+- **Only `sent` means sent.** A share or a text answers `"sent"`, `"closed"` or `"unknown"`, as text. `closed` means the person closed it and nothing was sent. `unknown` means the system didn't say, so don't tell people it went.
+
+  | | Can answer |
+  |---|---|
+  | `.share` | `closed` or `unknown`. The system says the same for Copy as for a message that was sent |
+  | `.compose` on an iPhone or iPad with texts | `sent` or `closed`, and `unknown` if its page goes without a word |
+  | `.compose` on a Mac, and on a device without texts | `unknown`, or `closed` on a Mac when it says the person cancelled |
+
+- **One share or text is open at a time,** and only while the app is in front. Another is `refused`, so ask for it again when the person presses again.
+- **`to` is an email address if it has an `@`, and otherwise a phone number.** Without texts on the device, the words go into an `sms:` link, or an email with `subject` when `to` is an email address. If no app opens that, the job fails with `unsupported`.
 
 You add actions and kinds of your own, and give them to the host as `jobs:`. When the time is up the task is cancelled, so work that ignores cancelling runs on. They take and answer with plain values, never bytes. For something large, such as a photo, save a file under a name nobody has used, in the folder you gave the store as `files:`, and answer with its path there. Your shared code reads it with `.fileRead`. If the folder is one [you protect](#an-app-people-already-use), save the file with `.completeFileProtection`.
 
@@ -275,6 +287,8 @@ struct CountScreen: View {
 A part that's more than a press sends what it holds by name: `OuroAppEvent(id: "new", "add", value: ["text": .string(text)])`. The event's `id` is that of any part in the tree, a child included.
 
 A tree with a problem isn't drawn, and the screen before it stays. An event with one never reaches the shared code. `tree` is the screen as it is now and `drawn` is the one the person was looking at, so your rules can compare them: then a "Delete" pressed for one question can't answer the next. `ListRules` in the example does.
+
+On an iPad and a Mac, the share sheet points at the part the person pressed. Say which view draws which part with `.ouroAppPart(part.id)`, or the sheet opens in the middle. `OuroAppParts` does this for you.
 
 `screen.refusals` counts each part's refused events, as an `Int` by the part's id: when a field's number changes, put the person's words back. It changes after `send` returns. If iOS suspended the app while your shared code was answering, a refused event may have taken effect all the same. `screen.focus` is where the shared code wants focus.
 

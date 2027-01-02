@@ -36,6 +36,17 @@ public struct OuroAppJob: Sendable, Equatable {
         case random(count: Int)
         /// One of the actions the app gave ``OuroAppJobs``.
         case action(name: String, OuroAppValue)
+        /// Opens the system's share sheet with a text, an `https` link or both. `subject` is used only when it goes as an email.
+        ///
+        /// It answers `closed` when the person closed it, and otherwise `unknown`: the system doesn't say whether it was sent. One asked
+        /// for while another share or text is open, or while the app isn't in front, is `refused`.
+        case share(text: String? = nil, url: String? = nil, subject: String? = nil)
+        /// Opens a text that's already written, for the person to send. A `to` with an `@` is an email address, any other is a phone
+        /// number, and without one the person picks. Where the system has no texts it opens a link to another app instead. `subject` is
+        /// used only when it goes as an email.
+        ///
+        /// It answers `sent`, `closed` or `unknown`. Don't show `unknown` as sent.
+        case compose(text: String, to: String? = nil, subject: String? = nil)
         /// The app's own kind of job, named `App.` and then a word, which the app gave ``OuroAppJobs``.
         case app(kind: String, OuroAppValue)
     }
@@ -87,6 +98,8 @@ extension OuroAppJob.Work {
         case .keyDelete: "key-delete"
         case .random: "random"
         case .action: "action"
+        case .share: "share"
+        case .compose: "compose"
         case .app(let kind, _): kind
         }
     }
@@ -102,12 +115,20 @@ extension OuroAppJob.Work {
 
     /// The kinds core names, in its order.
     static let kinds = ["request", "file-read", "file-write", "file-delete", "file-list", "setting-read", "setting-write", "setting-delete",
-                        "key-read", "key-write", "key-delete", "random", "action"]
+                        "key-read", "key-write", "key-delete", "random", "action", "share", "compose"]
 
     /// Whether it changes the store. The host keeps the lock while one runs. Core's `STORE_JOBS`.
     var isSave: Bool {
         switch self {
         case .fileWrite, .fileDelete, .settingWrite, .settingDelete, .keyWrite, .keyDelete: true
+        default: false
+        }
+    }
+
+    /// Whether it puts a page of the system's over the app. One is open at a time, for as long as the person likes. Core's `FRONT_JOBS`.
+    var opensPage: Bool {
+        switch self {
+        case .share, .compose: true
         default: false
         }
     }
@@ -120,7 +141,7 @@ extension OuroAppJob.Work {
         case .fileDelete, .settingDelete, .keyDelete: [.missing, .locked, .refused, .timedOut, .cancelled, .unsupported]
         case .fileRead, .fileWrite, .settingRead, .settingWrite, .keyRead, .keyWrite:
             [.missing, .damaged, .locked, .refused, .timedOut, .cancelled, .unsupported]
-        case .random: [.refused, .timedOut, .cancelled, .unsupported]
+        case .random, .share, .compose: [.refused, .timedOut, .cancelled, .unsupported]
         case .action, .app: Set(OuroAppFailure.allCases)
         }
     }
@@ -139,6 +160,12 @@ extension OuroAppJob.Work {
         case .settingWrite(let key, let value): return text(key, "key") ?? value.problem
         case .random(let count): return count > 0 ? nil : "count: expected a positive whole number"
         case .action(let name, let input): return text(name, "name") ?? input.problem
+        case .share(let words, let url, let subject):
+            if words == nil, url == nil { return "expected a text or a url" }
+            if let url, url.wholeMatch(of: #/https:\/\/[^\s\/?#]+\S*/#) == nil { return "url: expected an https link" }
+            return words.flatMap { text($0, "text") } ?? subject.flatMap { text($0, "subject") }
+        case .compose(let words, let to, let subject):
+            return text(words, "text") ?? to.flatMap { text($0, "to") } ?? subject.flatMap { text($0, "subject") }
         case .app(let kind, let input):
             if Self.kinds.contains(kind) { return "kind: \(kind) has its own case" }
             return text(kind, "kind") ?? input.problem
@@ -158,6 +185,7 @@ extension OuroAppJob.Work {
             case .fileList: fits = value.array.map(Self.areNames) ?? false
             case .fileWrite, .fileDelete, .settingWrite, .settingDelete, .keyWrite, .keyDelete: fits = value == .null
             case .random(let count): fits = value.bytes?.count == count
+            case .share, .compose: fits = ["sent", "closed", "unknown"].contains(value)
             case .settingRead, .action, .app: return value.problem
             }
             return fits ? nil : "\(kind) can't give that back"

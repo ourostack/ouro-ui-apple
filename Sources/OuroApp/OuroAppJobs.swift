@@ -42,12 +42,16 @@ public struct OuroAppJobs: Sendable {
 
     var capabilities: [String] { OuroAppJob.Work.kinds + kinds.keys.sorted() }
 
-    func limit(for work: OuroAppJob.Work) -> Duration {
+    static let requestLimit = Duration.seconds(30)
+
+    /// Nil for a page of the system's, which a person may leave open.
+    func limit(for work: OuroAppJob.Work) -> Duration? {
         switch work {
-        case .request: .seconds(30)
+        case .request: Self.requestLimit
         case .fileRead, .fileWrite, .fileDelete, .fileList: .seconds(10)
         case .settingRead, .settingWrite, .settingDelete, .keyRead, .keyWrite, .keyDelete: .seconds(5)
         case .random: .seconds(1)
+        case .share, .compose: nil
         case .action(let name, _): actions[name]?.limit ?? .seconds(1)
         case .app(let kind, _): kinds[kind]?.limit ?? .seconds(1)
         }
@@ -76,12 +80,14 @@ final class OuroAppJobRunner: Sendable {
 
     let jobs: OuroAppJobs
     private let storage: OuroAppStorage
+    private let pages: OuroAppPages
     private let report: @Sendable (String) -> Void
     /// Saves land in the order they were asked for, and a read sees the saves before it.
     private let disk = DispatchQueue(label: "OuroApp.store", qos: .userInitiated)
 
-    init(jobs: OuroAppJobs, storage: OuroAppStorage, report: @escaping @Sendable (String) -> Void) {
+    init(jobs: OuroAppJobs, storage: OuroAppStorage, pages: OuroAppPages = OuroAppPages(), report: @escaping @Sendable (String) -> Void) {
         self.jobs = jobs
+        self.pages = pages
         self.storage = storage
         self.report = report
     }
@@ -89,8 +95,9 @@ final class OuroAppJobRunner: Sendable {
     func start(_ work: OuroAppJob.Work, done: @escaping @Sendable (OuroAppAnswer) -> Void) -> OuroAppRunningJob {
         switch work {
         case .request(let request):
-            let session = jobs.session, limit = jobs.limit(for: work)
-            return running(done) { try await Self.send(request, session, limit) }
+            let session = jobs.session
+            return running(done) { try await Self.send(request, session, OuroAppJobs.requestLimit) }
+        case .share, .compose: return running(done) { [pages] in try await pages.run(work) }
         case .action(let name, let input):
             guard let own = jobs.actions[name] else { return onDisk(done) { _ throws(OuroAppFailure) in throw .missing } }
             return running(done) { try await own.work(input) }

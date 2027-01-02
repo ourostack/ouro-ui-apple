@@ -816,7 +816,8 @@ extension OuroAppDecisions {
 
         if closing {
             // Nobody is left to hear an answer.
-            for index in jobs.indices where jobs[index].state == .running && !jobs[index].job.finish && !jobs[index].job.work.isSave {
+            for index in jobs.indices where jobs[index].state == .running && !jobs[index].job.work.isSave
+                && (!jobs[index].job.finish || jobs[index].job.work.opensPage) {
                 cancel(index, answerAt: nil)
             }
             refuseWaitingEvents()
@@ -870,10 +871,12 @@ extension OuroAppDecisions {
     }
 
     private mutating func ask(_ job: OuroAppJob, closing: Bool, _ now: Int64) {
+        let opensPage = job.work.opensPage, pageIsOpen = jobs.contains { $0.state == .running && $0.job.work.opensPage }
         jobs.append(OpenJob(job: job, generation: generation, state: .ended, holdsLock: job.work.isSave || backWork))
         let kind = job.work.kind
         let known = OuroAppJob.Work.kinds.contains(kind) || (kind.hasPrefix("App.") && capabilities.contains(kind))
         let refusal: OuroAppFailure? = !known ? .unsupported
+            : opensPage && (!inForeground || inUsePage || pageIsOpen) ? .refused
             : job.work.isSave && lock != .held ? .locked
             : closing && !job.finish && !job.work.isSave ? .cancelled
             : nil

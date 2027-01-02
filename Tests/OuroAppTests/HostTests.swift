@@ -436,7 +436,7 @@ final class TestHost: Sendable {
 
     init(_ place: TestPlace, hang: DispatchSemaphore? = nil, hangAtPush: DispatchSemaphore? = nil,
          calendar: (@Sendable (Int64) -> (zone: OuroAppTimeZone, firstDayOfWeek: Int))? = nil, pace: OuroAppEngine.Pace = OuroAppEngine.Pace(),
-         awaitsHinge: Bool = false) {
+         awaitsHinge: Bool = false, pages: OuroAppPages = OuroAppPages()) {
         let box = box
         var jobs = OuroAppJobs()
         jobs.kind("App.Slow") { _ in
@@ -458,7 +458,7 @@ final class TestHost: Sendable {
         engine = OuroAppEngine(store: place.store, jobs: jobs, rules: AnyScreen(),
                                device: OuroAppMessage.Device(timeZone: OuroAppTimeZone(name: "Europe/Oslo", from: 0, until: 1, offsetSeconds: 3600, transitions: []), firstDayOfWeek: 1,
                                                              language: "nb-NO", isOnline: true, textSize: 1, reducedMotion: false),
-                               calendar: calendar, pace: pace, awaitsHinge: awaitsHinge,
+                               calendar: calendar, pace: pace, awaitsHinge: awaitsHinge, pages: pages,
                                show: { shown in box.seen.withLock { $0.shown.append(shown) } },
                                report: { words in box.seen.withLock { $0.reports.append(words) } }) { message in
             box.seen.withLock { $0.messages.append(message) }
@@ -474,6 +474,10 @@ final class TestHost: Sendable {
     func open(link: String? = nil, inBack: Bool = false) { engine.open(link: link, inBack: inBack) }
     func press(_ words: String) {
         engine.send(OuroAppEvent(id: "button", "press", value: ["words": .string(words)]), drawn: tree ?? TestBrain.screen(""))
+    }
+    func share(_ id: String, cancelling: String? = nil) {
+        engine.send(OuroAppEvent(id: "button", "press", value: ["share": .string(id)].merging(cancelling.map { ["cancel": .string($0)] } ?? [:]) { $1 }),
+                    drawn: tree ?? TestBrain.screen(""))
     }
     func close() async { await withCheckedContinuation { done in engine.close { done.resume() } } }
 
@@ -530,6 +534,9 @@ final class TestBrain: Sendable {
                     return save("again")
                 }
                 if event.value?["finish"] != nil { return OuroAppReply(jobs: [OuroAppJob(id: id(), .app(kind: "App.Finish", .null), finish: true)]) }
+                if let id = event.value?["share"]?.string {
+                    return OuroAppReply(jobs: [OuroAppJob(id: id, .share(text: "Join me"), finish: true)], cancel: event.value?["cancel"]?.string.map { [$0] } ?? [])
+                }
                 return save(event.value?["words"]?.string ?? "")
             case .answer where state.isEndless: return save("again")
             case .errand(let errand, let value):

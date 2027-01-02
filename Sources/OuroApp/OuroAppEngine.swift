@@ -87,7 +87,8 @@ final class OuroAppEngine: @unchecked Sendable {
 
     init(store: OuroAppStore, jobs: OuroAppJobs, rules: any OuroAppScreenRules, device: OuroAppMessage.Device,
          calendar: (@Sendable (Int64) -> (zone: OuroAppTimeZone, firstDayOfWeek: Int))? = nil, pace: Pace = Pace(),
-         awaitsHinge: Bool = false, show: @escaping @Sendable (Shown) -> Void, report: @escaping @Sendable (String) -> Void, brain: @escaping Brain) {
+         awaitsHinge: Bool = false, pages: OuroAppPages = OuroAppPages(),
+         show: @escaping @Sendable (Shown) -> Void, report: @escaping @Sendable (String) -> Void, brain: @escaping Brain) {
         self.store = store
         self.brain = brain
         self.show = show
@@ -98,7 +99,7 @@ final class OuroAppEngine: @unchecked Sendable {
         self.awaitsHinge = awaitsHinge
         storage = OuroAppStorage(store)
         inbox = OuroAppInbox(store)
-        runner = OuroAppJobRunner(jobs: jobs, storage: storage, report: report)
+        runner = OuroAppJobRunner(jobs: jobs, storage: storage, pages: pages, report: report)
         lock = OuroAppLock(store)
         decisions = OuroAppDecisions(rules: rules)
     }
@@ -432,7 +433,8 @@ extension OuroAppEngine {
                 engine.step(.jobResult(id: key.id, generation: key.generation, answer, now: Self.now()))
             }
         }
-        queue.asyncAfter(deadline: .now() + runner.jobs.limit(for: job.work).interval) { [weak self] in
+        guard let limit = runner.jobs.limit(for: job.work) else { return }
+        queue.asyncAfter(deadline: .now() + limit.interval) { [weak self] in
             // One that changed the store just before this is about to say so.
             guard let self, let late = running[key], late.stop() else { return }
             running[key] = nil

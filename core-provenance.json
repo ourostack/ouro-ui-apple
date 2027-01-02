@@ -282,9 +282,9 @@
       "sha256": "a7eb1fde3ea74533de54e407e486bb25e7a95aceea2bd7d396989060f98cf09c"
     },
     "Tests/OuroAppTests/Resources/app-host.cases.json": {
-      "coreTag": "v1.18.41",
+      "coreTag": "v1.18.42",
       "asset": "app-host.cases.json",
-      "sha256": "ec0f6c9581e28b1211d85364bf76aef2fa767d60f16653df58ef56a68bf93441"
+      "sha256": "becc801f8535d4211ef2cbae8ffdccecc90d57f40a84648d1024655f5940b727"
     },
     "Sources/OuroA2UI/Resources/ouro-fluid.js": {
       "coreTag": "v1.18.26",

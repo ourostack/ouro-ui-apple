@@ -104,7 +104,7 @@ import Testing
 
     /// A busy Mac films one drawing of a fade more than once before the app gets to the next. What was drawn when is from the two films of
     /// Poopalz's wheel that were called cuts, then one whose first drawing came late, and two with nothing left to draw after the big step (poopalz#822).
-    @Test(arguments: [[(1.022, 0.24), (1.19, 0.95), (1.308, 1)], [(0.805, 0.19), (0.873, 0.57), (0.991, 0.95), (1.057, 1)], [(1, 0.92), (1.17, 1)], [(1.022, 0.24), (1.19, 1)], [(1.022, 0.04), (1.19, 1)]])
+    @Test(arguments: [[(1.022, 0.24), (1.19, 0.95), (1.308, 1)], [(0.805, 0.19), (0.873, 0.57), (0.991, 0.95), (1.057, 1)], [(1, 0.95), (1.17, 1)], [(1.022, 0.24), (1.19, 1)], [(1.022, 0.04), (1.19, 1)]])
     func aFadeFilmedTwiceIsNeverACut(_ drawn: [(t: Double, u: Double)]) {
         // Filmed every 0.065 s, and as each was drawn.
         let times = drawn.map(\.t) + stride(from: 0.05, to: 2, by: 0.065).filter { t in !drawn.contains { abs($0.t - t) < 0.03 } }

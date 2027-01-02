@@ -60,6 +60,7 @@ import Testing
         "page": [
             "barHeight": OuroPageMetrics.barHeight, "margin": OuroPageMetrics.margin, "gap": OuroPageMetrics.gap,
             "refreshTarget": OuroPageMetrics.refreshTarget,
+            "footerWidth": OuroPageMetrics.footerWidth, "footerGap": OuroPageMetrics.footerGap, "footerLeastFree": OuroPageMetrics.footerLeastFree,
         ],
         "page-header": ["gap": OuroPageHeaderMetrics.spacing, "blockGap": OuroPageHeaderMetrics.blockSpacing],
         "progress": ["barHeight": OuroLoadingMetrics.barHeight, "fillContrast": OuroColor.increasedLineContrast],
@@ -99,6 +100,9 @@ import Testing
             "maxWidthPoints": "448 points (OuroDialogMetrics.maxWidth), web's max-w-md, narrower than core's 512.",
         ],
         "item": ["fillInset": "This row doesn't take a colour of the app's own yet, so it has no such inset. #913 asks for one: compare this then, and delete this line."],
+        "page": Dictionary(uniqueKeysWithValues: ["shownLineWidth", "shownInnerLineWidth", "shownDuration"].map {
+            ($0, "This page can't show one of its parts yet. #984 asks for it: compare this then, and delete this line.")
+        }),
         "select": ["optionMinHeightTouch": "The options are the system's own menu, which sets their height."],
         "switch": [
             "trackWidthTouch": "52 points to touch, near Apple's own switch, 51 wide (OuroSwitchMetrics.trackSize).",

@@ -21,6 +21,12 @@ public enum OuroPageMetrics {
     public static let margin: CGFloat = 16
     public static let gap: CGFloat = 16
     public static let refreshTarget: CGFloat = 44
+    /// The widest a footer's column gets.
+    public static let footerWidth: CGFloat = 560
+    /// Between a footer's parts, and above and below them.
+    public static let footerGap: CGFloat = 8
+    /// How much of the height the keyboard leaves has to be free of the bar and the footer for the footer to stay.
+    public static let footerLeastFree: CGFloat = 0.5
     public static let defaultLayout = OuroPageLayout.inset
     public static let refreshLabel = "Refresh"
     public static let refreshingLabel = "Refreshing"
@@ -85,11 +91,27 @@ public struct OuroPagePalette: Sendable {
 /// an iPhone or iPad with a pointer, the bar has a button too. They ask once: until `onRefresh` has returned and `isRefreshing`
 /// is false, a spinner turns and asking again does nothing. Set `isRefreshing` when something else started it.
 ///
+/// A `footer` holds the page's main button, and a short line if it needs one. It stays at the bottom while the rest scrolls, and on
+/// top of the keyboard, each button as wide as its column. When it would leave less than half the height for the rest, as the
+/// largest text or the keyboard on an iPhone on its side can, it comes after the rest and scrolls with it.
+///
+/// ```swift
+/// OuroPage("Flavour of the week") {
+///     ForEach(flavours) { FlavourRow($0) }
+/// } footer: {
+///     OuroButton("Order") { order() }
+/// }
+/// ```
+///
+/// With `hideTitle` there is no bar, as in an app's first run. The title still names the page for a screen reader, and isn't a
+/// heading, so give the page one of its own, at level 1.
+///
 /// Rows that come in over what someone reads don't move it: the row at the top of their view stays there, found by its id. Someone
 /// at the very top stays at the top, and sees the new ones. Its rows are the page's own children, and what is marked with
 /// ``SwiftUICore/View/ouroScrollMark(_:)``. It lays all of them out, so give it the part of a long list worth reading.
 public struct OuroPage<Content: View>: View {
     let title: String
+    let hideTitle: Bool
     let fill: String?
     let layout: OuroPageLayout
     let isRefreshing: Bool
@@ -97,11 +119,15 @@ public struct OuroPage<Content: View>: View {
     let refreshingLabel: String
     let onRefresh: (@MainActor () async -> Void)?
     let content: Content
+    let footer: AnyView?
     @State private var refresh = OuroPageRefresh()
     @State private var place = OuroPagePlace()
     @State private var spot = ScrollPosition()
+    @State private var focus = OuroPageFocus()
     @State private var width: CGFloat?
     @State private var titleSize: CGSize?
+    @State private var room = OuroPageRoom()
+    @State private var footerHeight: CGFloat = 0
     @State private var hasPointer = OuroPagePointer.isHere
     @Environment(\.ouroTheme) private var theme
     @Environment(\.colorScheme) private var scheme
@@ -117,25 +143,62 @@ public struct OuroPage<Content: View>: View {
     public init(_ title: String, fill: String? = nil, layout: OuroPageLayout = OuroPageMetrics.defaultLayout, isRefreshing: Bool = false,
                 refreshLabel: String = OuroPageMetrics.refreshLabel, refreshingLabel: String = OuroPageMetrics.refreshingLabel,
                 onRefresh: (@MainActor () async -> Void)? = nil, @ViewBuilder content: () -> Content) {
+        self.init(title, hides: false, fill: fill, layout: layout, isRefreshing: isRefreshing, refreshLabel: refreshLabel, refreshingLabel: refreshingLabel,
+                  onRefresh: onRefresh, content: content(), footer: nil)
+    }
+
+    /// The same with a footer, which stays at the bottom while the rest scrolls.
+    ///
+    /// - Parameter footer: Buttons and short lines, from the top down, such as the page's main button.
+    public init<Footer: View>(_ title: String, fill: String? = nil, layout: OuroPageLayout = OuroPageMetrics.defaultLayout, isRefreshing: Bool = false,
+                              refreshLabel: String = OuroPageMetrics.refreshLabel, refreshingLabel: String = OuroPageMetrics.refreshingLabel,
+                              onRefresh: (@MainActor () async -> Void)? = nil, @ViewBuilder content: () -> Content, @ViewBuilder footer: () -> Footer) {
+        self.init(title, hides: false, fill: fill, layout: layout, isRefreshing: isRefreshing, refreshLabel: refreshLabel, refreshingLabel: refreshingLabel,
+                  onRefresh: onRefresh, content: content(), footer: AnyView(footer()))
+    }
+
+    /// A page with no bar, as in an app's first run, when `hideTitle` is true. It can't be refreshed and has no fill, because both
+    /// need the bar.
+    ///
+    /// - Parameter hideTitle: Leave out the bar. The title still names the page for a screen reader.
+    public init(_ title: String, hideTitle: Bool, layout: OuroPageLayout = OuroPageMetrics.defaultLayout, @ViewBuilder content: () -> Content) {
+        self.init(title, hides: hideTitle, fill: nil, layout: layout, content: content(), footer: nil)
+    }
+
+    /// The same with a footer, which stays at the bottom while the rest scrolls.
+    public init<Footer: View>(_ title: String, hideTitle: Bool, layout: OuroPageLayout = OuroPageMetrics.defaultLayout,
+                              @ViewBuilder content: () -> Content, @ViewBuilder footer: () -> Footer) {
+        self.init(title, hides: hideTitle, fill: nil, layout: layout, content: content(), footer: AnyView(footer()))
+    }
+
+    /// Every one of the above. A page that has a fill or can be refreshed keeps its bar.
+    package init(_ title: String, hides: Bool, fill: String?, layout: OuroPageLayout, isRefreshing: Bool = false,
+                 refreshLabel: String = OuroPageMetrics.refreshLabel, refreshingLabel: String = OuroPageMetrics.refreshingLabel,
+                 onRefresh: (@MainActor () async -> Void)? = nil, content: Content, footer: AnyView?) {
         OuroAccessibleName.check(title, as: "OuroPage's title")
         OuroAccessibleName.check(refreshLabel, as: "OuroPage's refreshLabel")
         OuroAccessibleName.check(refreshingLabel, as: "OuroPage's refreshingLabel")
         assert(fill.map(OuroFillColors.isColor) ?? true, "OuroPage's fill is # and six hex digits, such as #6b3f1d.")
         self.title = title
+        hideTitle = hides && fill == nil && onRefresh == nil
         self.fill = fill
         self.layout = layout
         self.isRefreshing = isRefreshing
         self.refreshLabel = refreshLabel
         self.refreshingLabel = refreshingLabel
         self.onRefresh = onRefresh
-        self.content = content()
+        self.content = content
+        self.footer = footer
     }
 
     private var isBusy: Bool { isRefreshing || refresh.isAsking }
     private var hasButton: Bool { onRefresh != nil && hasPointer }
+    private var footerStays: Bool { room.stays(footer: footerHeight) }
+    /// Whether the title goes in the bar, or nowhere. Otherwise it is the first thing in the page.
     private var titleFits: Bool {
+        if hideTitle { return true }
         #if os(macOS)
-        true
+        return true
         #else
         guard let width, let titleSize else { return true }
         return OuroPageMetrics.titleFits(titleSize, width: width, hasButton: hasButton)
@@ -146,6 +209,7 @@ public struct OuroPage<Content: View>: View {
         let style = OuroHXStyle(theme: theme, scheme: scheme, contrast: contrast)
         let palette = OuroPagePalette(style: style, fill: fill)
         framed(palette)
+            .ouroPageHeight { (room.page, room.below) = ($0, $1) }
             .background(Color(palette.page), ignoresSafeAreaEdges: .all)
             .accessibilityElement(children: .contain)
             .accessibilityLabel(Text(title))
@@ -168,15 +232,17 @@ public struct OuroPage<Content: View>: View {
     /// where the refresh button is the first stop.
     private func framed(_ palette: OuroPagePalette) -> some View {
         VStack(spacing: 0) {
-            heading(palette)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.vertical, 8)
-                .frame(maxWidth: .infinity)
-                .padding(.horizontal, OuroPageMetrics.margin + (hasButton ? OuroPageMetrics.refreshTarget : 0))
-                .frame(minHeight: OuroPageMetrics.barHeight)
-                .overlay(alignment: .trailing) { if hasButton { button(palette).padding(.trailing, 6) } }
-                .background(Color(palette.bar), ignoresSafeAreaEdges: [.top, .horizontal])
-                .overlay(alignment: .bottom) { line(palette) }
+            if !hideTitle {
+                heading(palette)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.vertical, 8)
+                    .frame(maxWidth: .infinity)
+                    .padding(.horizontal, OuroPageMetrics.margin + (hasButton ? OuroPageMetrics.refreshTarget : 0))
+                    .frame(minHeight: OuroPageMetrics.barHeight)
+                    .overlay(alignment: .trailing) { if hasButton { button(palette).padding(.trailing, 6) } }
+                    .background(Color(palette.bar), ignoresSafeAreaEdges: [.top, .horizontal])
+                    .overlay(alignment: .bottom) { line(palette) }
+            }
             scroll(palette)
         }
         .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
@@ -186,16 +252,17 @@ public struct OuroPage<Content: View>: View {
     private func framed(_ palette: OuroPagePalette) -> some View {
         NavigationStack {
             scroll(palette)
-                .overlay(alignment: .top) { line(palette) }
+                .overlay(alignment: .top) { if !hideTitle { line(palette) } }
                 .background(alignment: .topLeading) { measured }
                 .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
                 .background(Color(palette.page), ignoresSafeAreaEdges: .all)
                 .navigationTitle(title)
                 .navigationBarTitleDisplayMode(.inline)
+                .toolbarVisibility(hideTitle ? .hidden : .automatic, for: .navigationBar)
                 .toolbar {
                     ToolbarItem(placement: .principal) {
                         // The bar would put the title back in an empty place.
-                        if titleFits { heading(palette).lineLimit(1).fixedSize().dynamicTypeSize(textSize) } else { Color.clear.frame(width: 1, height: 1).accessibilityHidden(true) }
+                        if hideTitle { EmptyView() } else if titleFits { heading(palette).lineLimit(1).fixedSize().dynamicTypeSize(textSize) } else { Color.clear.frame(width: 1, height: 1).accessibilityHidden(true) }
                     }
                     if hasButton { OuroPageBarItem { button(palette) } }
                 }
@@ -235,50 +302,79 @@ public struct OuroPage<Content: View>: View {
     private func scroll(_ palette: OuroPagePalette) -> some View {
         ScrollView(.vertical) {
             VStack(spacing: 0) {
-                if isBusy, !hasButton, !refresh.isPulled {
-                    OuroSpinner(label: refreshingLabel, size: .lg, tone: .primary).padding(.vertical, OuroPageMetrics.margin)
+                held
+                if let footer {
+                    OuroPageFooter(parts: footer, stays: footerStays, height: footerHeight, covered: room.covered, page: Color(palette.page), line: Color(footerLine)) { footerHeight = $0 }
                 }
-                // Not lazy: a lazy stack guesses the height of rows it hasn't drawn, and the reader's row would move by the error.
-                VStack(alignment: .leading, spacing: layout == .inset ? OuroPageMetrics.gap : 0) {
-                    if !titleFits {
-                        Text(title).font(.headline).foregroundStyle(Color(OuroPagePalette(style: OuroHXStyle(theme: theme, scheme: scheme, contrast: contrast)).title))
-                            .fixedSize(horizontal: false, vertical: true)
-                            .accessibilityAddTraits(.isHeader)
-                            .accessibilityHeading(.h1)
-                            .modifier(action)
-                            .padding(layout == .inset ? 0 : OuroPageMetrics.margin)
-                    }
-                    Group(subviews: content) { rows in
-                        ForEach(rows) { row in row.modifier(OuroPageRow(id: AnyHashable(row.id), isOwn: false)) }
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(layout == .inset ? OuroPageMetrics.margin : 0)
             }
-            .environment(\.ouroIsOnEdgePage, layout == .edge)
-            .backgroundPreferenceValue(OuroPageRows.self) { rows in
-                Color.clear.accessibilityHidden(true)
-                    .onGeometryChange(for: Int.self) { [place] geometry in
-                        place.laid(rows.map { row in
-                            let frame = geometry[row.bounds]
-                            return .init(id: row.id, top: frame.minY, bottom: frame.maxY)
-                        }, width: geometry.size.width)
-                    } action: { _ in
-                        // In the same frame as the new rows, so nobody sees them move.
-                        if let to = place.follow() { spot.scrollTo(y: to) }
-                    }
-            }
-            #if os(iOS)
-            .background { OuroPagePullTint(color: Color(OuroLoadingPalette(style: OuroHXStyle(theme: theme, scheme: scheme, contrast: contrast)).fill(.primary, style: OuroHXStyle(theme: theme, scheme: scheme, contrast: contrast)))) }
-            #endif
+            .background { if footer != nil { OuroPageFocusMark(focus: focus).accessibilityHidden(true) } }
             .accessibilityElement(children: .contain)
             .modifier(action)
         }
+        .safeAreaPadding(.bottom, footer != nil && footerStays ? footerHeight : 0)
         .scrollPosition($spot)
         .scrollBounceBehavior(onRefresh == nil ? .automatic : .always)
         .onScrollGeometryChange(for: OuroPagePlace.View.self) { .init(top: $0.contentOffset.y, inset: $0.contentInsets.top) } action: { _, now in place.saw(now) }
+        // The page scrolls equally far either way, but for a moment in between it is shorter by the footer.
+        .onChange(of: footerStays) { keepPlace() }
         .modifier(OuroPagePull(pull: onRefresh == nil ? nil : pull))
+        .onGeometryChange(for: OuroPageRoom.self) { .init(clear: $0.size.height, covered: $0.safeAreaInsets) } action: { (room.clear, room.covered) = ($0.clear, $0.covered) }
+        .overlay(alignment: .top) {
+            // Nothing shows through behind the clock when there is no bar to cover it.
+            if hideTitle { Color(palette.page).frame(height: room.covered.top).ignoresSafeArea(edges: .horizontal).offset(y: -room.covered.top).accessibilityHidden(true) }
+        }
         .background { if onRefresh != nil, !hasButton { keys } }
+    }
+
+    private func keepPlace() {
+        if let y = place.line { spot.scrollTo(y: y) }
+        Task {
+            // Once it is laid out: what has the focus can have gone behind the footer, or below the page's end with it.
+            try? await Task.sleep(for: .milliseconds(20))
+            if let by = focus.outOfView() { spot.scrollTo(y: (place.line ?? 0) + by) }
+        }
+    }
+
+    private var footerLine: Color.Resolved { OuroInk.r(OuroHXStyle(theme: theme, scheme: scheme, contrast: contrast).colors.border) }
+
+    private var held: some View {
+        VStack(spacing: 0) {
+            if isBusy, !hasButton, !refresh.isPulled {
+                OuroSpinner(label: refreshingLabel, size: .lg, tone: .primary).padding(.vertical, OuroPageMetrics.margin)
+            }
+            // Not lazy: a lazy stack guesses the height of rows it hasn't drawn, and the reader's row would move by the error.
+            VStack(alignment: .leading, spacing: layout == .inset ? OuroPageMetrics.gap : 0) {
+                if !titleFits {
+                    Text(title).font(.headline).foregroundStyle(Color(OuroPagePalette(style: OuroHXStyle(theme: theme, scheme: scheme, contrast: contrast)).title))
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityAddTraits(.isHeader)
+                        .accessibilityHeading(.h1)
+                        .modifier(action)
+                        .padding(layout == .inset ? 0 : OuroPageMetrics.margin)
+                }
+                Group(subviews: content) { rows in
+                    ForEach(rows) { row in row.modifier(OuroPageRow(id: AnyHashable(row.id), isOwn: false)) }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(layout == .inset ? OuroPageMetrics.margin : 0)
+        }
+        .environment(\.ouroIsOnEdgePage, layout == .edge)
+        .backgroundPreferenceValue(OuroPageRows.self) { rows in
+            Color.clear.accessibilityHidden(true)
+                .onGeometryChange(for: Int.self) { [place] geometry in
+                    place.laid(rows.map { row in
+                        let frame = geometry[row.bounds]
+                        return .init(id: row.id, top: frame.minY, bottom: frame.maxY)
+                    }, width: geometry.size.width)
+                } action: { _ in
+                    // In the same frame as the new rows, so nobody sees them move.
+                    if let to = place.follow() { spot.scrollTo(y: to) }
+                }
+        }
+        #if os(iOS)
+        .background { OuroPagePullTint(color: Color(OuroLoadingPalette(style: OuroHXStyle(theme: theme, scheme: scheme, contrast: contrast)).fill(.primary, style: OuroHXStyle(theme: theme, scheme: scheme, contrast: contrast)))) }
+        #endif
     }
 
     private func pull() async {
@@ -490,6 +586,12 @@ final class OuroPagePlace: Sendable {
     private let state = Mutex(State())
 
     func saw(_ view: View) { state.withLock { $0.view = view } }
+
+    /// How far down someone is; nil at the very top.
+    var line: CGFloat? {
+        let view = state.withLock { $0.view }
+        return view.top + view.inset > 0.5 ? view.top + view.inset : nil
+    }
 
     /// The rows as they are now laid out. Returns how many times the page has had to follow the reader's row.
     func laid(_ rows: [Row], width: CGFloat) -> Int {

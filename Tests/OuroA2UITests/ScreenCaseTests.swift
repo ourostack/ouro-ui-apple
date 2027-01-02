@@ -55,7 +55,8 @@ import Testing
     /// Core's words with the names of the screen parts this kit doesn't have taken out of its lists.
     static func here(_ problems: [String]) -> [String] {
         problems.map { problem in
-            problem.replacing(#/, (Screen\.[A-Za-z]+)/#) { match in
+            let hasTwoPages = OuroScreenCatalog.screenParts.contains { $0.0 == "Screen.TwoPages" }
+            return (hasTwoPages ? problem : problem.replacing(", a tab's page, or one of a Screen.TwoPages.", with: ", or a tab's page.")).replacing(#/, (Screen\.[A-Za-z]+)/#) { match in
                 OuroScreenCatalog.screenParts.contains { $0.0 == match.1 } ? String(match.0) : ""
             }
         }
@@ -73,6 +74,7 @@ import Testing
         #expect(Self.events.count >= 69)
         #expect(Self.cases("catalogs").count >= 4)
         #expect(Self.cases("fills").count >= 12)
+        #expect(Self.cases("footers").count >= 16)
     }
 
     @Test(arguments: trees) func aTreesProblems(_ c: Case) throws {
@@ -89,6 +91,16 @@ import Testing
     @Test(arguments: cases("fills")) func aFillsColors(_ c: Case) throws {
         let want = c.json["colors"]!, got = try #require(OuroFillColors(c.json["fill"]!.string!, moreContrast: c.json["moreContrast"] == .bool(true)))
         #expect([got.fill, got.words, got.hover, got.pressed] == ["fill", "words", "hover", "pressed"].map { want[$0]?.string })
+    }
+
+    /// Where a page's footer goes: at the bottom, or after everything else.
+    @Test(arguments: cases("footers")) func aFootersPlace(_ c: Case) throws {
+        func number(_ group: String, _ name: String) throws -> CGFloat { CGFloat(try #require(c.json[group]?[name]?.number)) }
+        let place = try OuroPageFooterPlace(.init(height: number("room", "height"), keyboard: number("room", "keyboard"), top: number("room", "top"),
+                                                  content: number("room", "content"), footer: number("room", "footer")))
+        #expect(place.stays == (c.json["place"]?["stays"] == .bool(true)))
+        #expect(try place.from == number("place", "from"))
+        #expect(try place.scrolls == number("place", "scrolls"))
     }
 
     /// Of core's refusers, this kit has only `loadCatalog`: everything else here takes an `A2UICatalog` that it made. It

@@ -140,7 +140,7 @@ struct OuroScreenNodeView: View {
             OuroScreenItem(node: node, pen: pen, focus: focus, spoken: spoken)
                 .modifier(OuroPageRow(id: bytes(node.id)))
         } else if node.component == "Screen.Page" {
-            OuroScreenPage(node: node, pen: pen) { OuroScreenChildren(nodes: node.children, pen: pen, focus: focus, spoken: spoken) }
+            OuroScreenPage(node: node, pen: pen) { OuroScreenChildren(nodes: $0, pen: pen, focus: focus, spoken: spoken) }
                 // Another page starts at its own top, with no spinner left from the last one.
                 .id(bytes(node.id))
         } else {
@@ -229,17 +229,20 @@ private struct OuroScreenItemMedia: View {
     }
 }
 
-/// `Screen.Page` as Ouro HX's ``OuroPage``.
-private struct OuroScreenPage<Content: View>: View {
+/// `Screen.Page` as Ouro HX's ``OuroPage``: its `footer` names the children that stay at the bottom, and the rest scroll.
+private struct OuroScreenPage: View {
     let node: ComposedNode
     let pen: OuroScreenPen
-    @ViewBuilder let content: Content
+    let drawn: ([ComposedNode]) -> OuroScreenChildren
 
     var body: some View {
-        OuroPage(node.text("title"), fill: node.props["fill"]?.string, layout: OuroPageLayout(rawValue: node.text("layout")) ?? OuroPageMetrics.defaultLayout,
+        let named = (node.props["footer"]?.array ?? []).compactMap(\.string).map(bytes)
+        let footer = named.compactMap { id in node.children.first { bytes($0.id) == id } }
+        OuroPage(node.text("title"), hides: node.props["hideTitle"] == .bool(true), fill: node.props["fill"]?.string, layout: OuroPageLayout(rawValue: node.text("layout")) ?? OuroPageMetrics.defaultLayout,
                  isRefreshing: node.props["refreshing"] == .bool(true), refreshLabel: node.props["refreshLabel"]?.string ?? OuroPageMetrics.refreshLabel,
                  refreshingLabel: node.props["refreshingLabel"]?.string ?? OuroPageMetrics.refreshingLabel,
-                 onRefresh: node.props["refreshable"] == .bool(true) ? refresh : nil) { content }
+                 onRefresh: node.props["refreshable"] == .bool(true) ? refresh : nil,
+                 content: drawn(node.children.filter { !named.contains(bytes($0.id)) }), footer: footer.isEmpty ? nil : AnyView(drawn(footer)))
     }
 
     @MainActor private func refresh() async {

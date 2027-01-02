@@ -123,16 +123,18 @@ public struct OuroScreenCatalog: Sendable, Equatable {
             A2UIProp(name: "actions", description: "The ids of the children that go after the words, in order.", required: false, kind: .strings),
             A2UIProp(name: "children", description: "Its media, its actions and its content. The content goes under the words, in this order; where the others are in the list changes nothing.", required: false, kind: .children),
         ]), events: [("press", [])], namedBy: "title", slots: ["media", "actions"], showsOnly: ["media"])),
-        ("Screen.Page", OuroScreenPart(A2UIComponentSpec(description: "A whole screen: a bar with its title, and under it what it holds, which scrolls and can be refreshed. It is the root of its tree.", props: [
+        ("Screen.Page", OuroScreenPart(A2UIComponentSpec(description: "A whole screen: a bar with its title, under it what it holds, which scrolls and can be refreshed, and a footer that stays at the bottom. It is the root of its tree.", props: [
             A2UIProp(name: "title", description: "The page's name, in the bar.", required: true, kind: .string),
+            A2UIProp(name: "hideTitle", description: "The page has no bar, such as a step of an app's first run; the title still names it for assistive technology. What it holds may have one level 1 Heading. A page that is refreshable, or has a fill, has its bar.", required: false, kind: .boolean(default: false)),
             A2UIProp(name: "fill", description: "A colour of the app's own for the bar, such as #6b3f1d, the same in light and dark. The kit draws what is on it black or white, whichever reads better.", required: false, kind: .string),
             A2UIProp(name: "layout", description: "inset puts margins around the children and a gap between them; edge has neither, for rows that run from side to side.", required: false, kind: .enumeration(values: ["inset", "edge"], default: "inset")),
             A2UIProp(name: "refreshable", description: "A person can ask for what's new, by pulling the page down or with the platform's other ways.", required: false, kind: .boolean(default: false)),
             A2UIProp(name: "refreshing", description: "What's new is on its way, whoever asked. The page can still be used, and can't be refreshed again.", required: false, kind: .boolean(default: false)),
             A2UIProp(name: "refreshLabel", description: "The name of the button or action that refreshes, when Refresh isn't right.", required: false, kind: .string),
             A2UIProp(name: "refreshingLabel", description: "What assistive technology says while it refreshes, when Refreshing isn't right.", required: false, kind: .string),
-            A2UIProp(name: "children", description: "What it holds, from the top down, laid out as in a vertical Stack. A Heading in it is level 2 or 3, because the title is level 1.", required: false, kind: .children),
-        ]), events: [("refresh", [])], namedBy: "title", colors: ["fill"], alsoSpoken: ["refreshLabel", "refreshingLabel"])),
+            A2UIProp(name: "footer", description: "The ids of the children that stay at the bottom while the rest scrolls, from the top down, such as the page's main button and a short line. Each is a Screen.Button or a Text. They sit at the bottom when everything fits too, so nothing above moves them. When they would leave too little room for the rest, as very large text or the keyboard can, they come after it and scroll with it.", required: false, kind: .strings),
+            A2UIProp(name: "children", description: "Its footer, and what it holds, from the top down, laid out as in a vertical Stack. A Heading in it is level 2 or 3, because the title is level 1, unless hideTitle is on.", required: false, kind: .children),
+        ]), events: [("refresh", [])], namedBy: "title", slots: ["footer"], colors: ["fill"], alsoSpoken: ["refreshLabel", "refreshingLabel"])),
     ]
 }
 

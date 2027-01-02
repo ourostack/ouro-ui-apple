@@ -41,7 +41,10 @@ extension OuroScreenCatalog {
         func fail(_ path: String, _ message: String) { problems.append(ComposedTreeProblem(path: path, message: message)) }
         var seen = Set<[UInt8]>()
         let hasPageTitle = ["Screen.Page", "Screen.TabView"].contains(tree["component"]?.string)
-        func visit(_ node: A2UIJSON, _ at: String, in parent: String?) {
+        /// The pages that hide their title and have a level 1 heading of their own, by place.
+        var headed = Set<String>()
+        /// `page` is the one the node is in.
+        func visit(_ node: A2UIJSON, _ at: String, in parent: String?, of page: PageTitle) {
             // The check above has said what is wrong with one that isn't a node.
             guard let o = node.object, let id = o["id"]?.string, let name = o["component"]?.string, let props = o["props"]?.object, let children = o["children"]?.array else { return }
             if !seen.insert(bytes(id)).inserted {
@@ -50,10 +53,29 @@ extension OuroScreenCatalog {
             if name == "Screen.Page", !at.isEmpty, parent != "Screen.Tab" {
                 fail("\(at)/component", "Screen.Page is a whole screen, so it holds the others. Fix: make it the root, or a tab's page.")
             }
-            if name == "Heading", hasPageTitle, props["level"]?.number == 1 {
-                fail("\(at)/props/level", "The page's title is its one level 1 heading. Fix: use level 2 or 3.")
-            }
             let part = part(name)
+            var page = page
+            if name == "Screen.Page" {
+                page = props["hideTitle"] == .bool(true) ? .hidden(at) : .shown
+                // The bar holds the refresh button, which is the only way to refresh without touch on some platforms.
+                for (key, why) in [("refreshable", "the refresh button is in the bar"), ("fill", "fill colours the bar")] where page != .shown {
+                    if let given = props[key], given != .bool(false) { fail("\(at)/props/\(key)", "hideTitle leaves out the bar, and \(why). Fix: leave out one of them.") }
+                }
+                let footer = (props["footer"]?.array ?? []).compactMap(\.string).map(bytes)
+                for child in children {
+                    guard let id = child["id"]?.string, footer.contains(bytes(id)), let kind = child["component"]?.string, !["Screen.Button", "Text"].contains(kind) else { continue }
+                    fail("\(at)/props/footer", "footer holds buttons and short lines, and \(A2UIJSON.string(id).serialized) is a \(kind). Fix: make it a Screen.Button or a Text, or leave it out here.")
+                }
+            }
+            if page != .shown, part?.covers == true { page = .covered }
+            if name == "Heading", hasPageTitle, props["level"]?.number == 1 {
+                switch page {
+                case .covered: fail("\(at)/props/level", "What covers the page has a title of its own. Fix: use level 2 or 3.")
+                case .shown: fail("\(at)/props/level", "The page's title is its one level 1 heading. Fix: use level 2 or 3.")
+                case .hidden(let place):
+                    if !headed.insert(place).inserted { fail("\(at)/props/level", "The page has a level 1 heading already. Fix: use level 2 or 3.") }
+                }
+            }
             if let part, let key = part.namedBy {
                 let words = props[key]
                 if let label = props["@label"]?.string {
@@ -101,10 +123,19 @@ extension OuroScreenCatalog {
                     fail(there, "\(key) holds the same id twice. Fix: give each its own.")
                 }
             }
-            for (i, child) in children.enumerated() { visit(child, "\(at)/children/\(i)", in: name) }
+            for (i, child) in children.enumerated() { visit(child, "\(at)/children/\(i)", in: name, of: page) }
         }
-        visit(tree, "", in: nil)
+        visit(tree, "", in: nil, of: .shown)
         return problems
+    }
+
+    /// Whether a page's title is its level 1 heading.
+    private enum PageTitle: Equatable {
+        case shown
+        /// The page at this place leaves its bar out, so what it holds may have the heading.
+        case hidden(String)
+        /// In something over such a page, which has a title of its own.
+        case covered
     }
 
     /// The id of the first node from here down that has events, or nil. Core's `firstUsable`.

@@ -179,7 +179,8 @@
       },
       "Tests/OuroHXTests/Specs/page.spec.json": {
         "from": "standard/hx/components/page.spec.json",
-        "sha256": "29aacf97a5eff8f7cbb14365452a704174c79b8ce1bec2e43c742570d966148c"
+        "coreTag": "v1.18.44",
+        "sha256": "d8da408fdeedc2aaf3b62654aa3f584809424a1839c0c530a195f9a2c3901769"
       },
       "Tests/OuroHXTests/Specs/progress.spec.json": {
         "from": "standard/hx/components/progress.spec.json",
@@ -251,7 +252,8 @@
       },
       "Tests/OuroA2UITests/Screen/screens.cases.json": {
         "from": "standard/hx/composed/screens/screens.cases.json",
-        "sha256": "b21e10dc2ea509fa7904ea5f9ce7759065093ead12055f706ae5f13837994525"
+        "coreTag": "v1.18.44",
+        "sha256": "e3e459ed52dcd1fbb75a2f29af68550c11d770d7dcd939ddcfd3c83f16b9a385"
       },
       "Tests/OuroHXTests/Specs/dialog.spec.json": {
         "from": "standard/hx/components/dialog.spec.json",

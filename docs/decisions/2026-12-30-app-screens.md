@@ -20,6 +20,9 @@ Core decided that [an app's own screens use the composed tree, with their own co
 10. **A reader's row is kept in place by its id.** SwiftUI's own scroll anchoring holds an offset or an edge, so rows that come in above push what is being read down. The page compares where each row was and is, and scrolls by the difference in the same frame. It needs the real height of every row, so the page isn't lazy.
 11. **Two places differ from web.** On iPhone and iPad the refresh button shows only when there is a pointer, because a pull is how people refresh there. A title too long for the bar becomes the first line of the page, so it is never cut off.
 12. **An app sets its own light or dark with `ouroColorScheme`.** `preferredColorScheme` makes SwiftUI's hosting controller answer for the status bar without asking the page's navigation controller, so a brown bar in light mode had a black clock. [A probe](https://github.com/ourostack/ouro-ui-apple/actions/runs/53267414898) tried seven ways around it. Only changing that controller's class while the app runs worked everywhere, and a library shouldn't do that to SwiftUI. `ouroColorScheme` sets the style on the window instead, where the clock follows the page. An app that keeps `preferredColorScheme` gets a clock that follows its scheme.
+13. **`Screen.ConfirmDialog` is the panel of `OuroConfirmDialog`, asked by the screen and not by its place in the tree.** The screen takes the questions out of the tree before it lays it out, so no stack, row or page has to know that one takes no space. They share one layer over the whole screen, in the tree's order. A presenter for each would put the one that opened last on top, and the tree says it's the last in it.
+14. **It covers the window from an overlay in the screen.** A question is then in the same window as what opened it, so Tab, Escape and the way back for focus work as they do for the kit's other dialogs. What it costs is that a system sheet, a tab bar or a scroll view of the app's own can still be above it (#1089).
+15. **While it's busy, the confirm button keeps the focus and ignores a press.** A disabled button loses the keyboard's focus. `OuroButton` keeps it only inside a question, so nothing else changed.
 
 **Left out:** `Screen.AgentCard` and the other parts, which come one at a time from core's specs.
 
@@ -29,7 +32,8 @@ Core decided that [an app's own screens use the composed tree, with their own co
 - `ScreenRunTests` covers what a list of cases can't: events that wait, trees published meanwhile, an answer that can't be drawn.
 - `ScreenButtonReplayTests` presses the real button in a Mac window by click, Space and assistive press. It also taps twice on a button the first tap turns off, and on "Delete 3 photos" just before it says five. The rows of `item.spec.json` are tabbed through and clicked the same way.
 - `PageTests` adds rows above somebody halfway down a real scroll view and measures that nothing moved. `PageReplayTests` refreshes by click, Space, Command-R and assistive press in a Mac window, and the gallery's tests by touch and Command-R on an iPhone. Each asks once.
-- The gallery's `screen` and `page` pages go through the accessibility audit in light, dark and the largest text, `page` with and without a colour of its own.
+- `ConfirmDialogReplayTests` answers a question by click, key and assistive press in a Mac window, presses yes again while it's busy, and checks which of two is on top, what is said, and where focus goes when its opener has gone. The gallery's tests answer one by touch and Escape on an iPhone.
+- The gallery's `screen`, `page` and `question` pages go through the accessibility audit in light, dark and the largest text, `page` with and without a colour of its own and `question` at rest and busy.
 
 ## Prior art
 

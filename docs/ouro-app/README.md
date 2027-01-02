@@ -234,6 +234,24 @@ ComposedNode(id: "home", component: "Stack", props: [:], children: [
 
 `Screen.Page` is a whole page and the root of its tree. It brings its own bar, so draw it where no `NavigationStack` is around it. With `refresh`, a person can pull it down, press Command-R or use the action VoiceOver offers, and your code gets one event. The spinner stays until that event is answered and `refreshing` is false.
 
+#### Ask a question
+
+To ask before something happens, put a `Screen.ConfirmDialog` anywhere in the tree. It opens over the window and takes no space where it is:
+
+```swift
+ComposedNode(id: "sure", component: "Screen.ConfirmDialog", props: [
+    "title": .string("Delete 3 photos?"), "description": .string("This can't be undone."), "confirmLabel": .string("Delete"), "tone": .string("destructive"),
+])
+```
+
+Yes sends `confirm`. Cancel, Escape and VoiceOver's escape gesture send `close`. It stays until your code sends a tree without it, so leave it out after either one. While the work runs, send it with `busy`: a second yes does nothing, and `close` still comes, so decide whether that stops the work. If the work fails, clear `busy` and say so in `description`, which VoiceOver then reads out.
+
+With two in a tree, the last is on top. If a part of your own has `covers` in its catalog entry, a question before it in the tree waits until that part has gone. `OuroApp` knows this only when its `rules` are an `OuroScreenCatalog` itself, so pass the catalog and not a type around it.
+
+Draw the screen outside any scroll view or `TabView` of your own, and close your own sheets first: a question doesn't cover those yet ([#1089](https://github.com/ourostack/ouro-ui-apple/issues/1089)).
+
+#### Draw a part of your own
+
 For a part of your own, tell the catalog what it holds and sends, and tell `OuroAppParts` how it draws:
 
 ```swift

@@ -6,8 +6,14 @@ import OuroA2UI
     /// What the system has said came of it: `sent`, `closed`, `unknown`, or why it failed. Nil when it has said nothing.
     var said: Result<String, OuroAppFailure>? { get }
     var isOpen: Bool { get }
-    /// It may take a while, and does nothing while the page is still coming. Asking again does no harm.
+    /// It has gone, and nobody ever saw it.
+    var neverCame: Bool { get }
+    /// It may take a while. A page that is still coming closes once it is there. Asking again does no harm.
     func close()
+}
+
+extension OuroAppPage {
+    var neverCame: Bool { false }
 }
 
 /// What a share or a text needs from the system. Tests put their own in its place.
@@ -50,13 +56,23 @@ import OuroA2UI
         case .share(let text, let link, let subject):
             let url = link.flatMap(Self.url)
             guard link == nil || url != nil else { throw OuroAppFailure.refused }
-            return try await wait(for: show { system.share(text: text, url: url, subject: subject) })
+            return try await answer { system.share(text: text, url: url, subject: subject) }
         case .compose(let text, let to, let subject):
-            if system.canText(text) { return try await wait(for: show { system.compose(text, to: to) }) }
+            if system.canText(text) { return try await answer { system.compose(text, to: to) } }
             try Task.checkCancellation()
             guard let link = Self.link(text, to: to, subject: subject), await system.open(link) else { throw OuroAppFailure.unsupported }
             return "unknown"
         default: throw OuroAppFailure.unsupported
+        }
+    }
+
+    /// Opens a page again when what it was to open over went before it came.
+    private func answer(_ page: () -> (any OuroAppPage)?) async throws -> OuroAppValue {
+        let end = ContinuousClock.now + pace.turn
+        while true {
+            let shown = try await show(page)
+            try await wait(for: shown)
+            if !shown.neverCame || ContinuousClock.now >= end { return .string(try shown.said?.get() ?? "unknown") }
         }
     }
 
@@ -75,7 +91,7 @@ import OuroA2UI
     }
 
     /// The page decides when the job ends, not the system's word: the share sheet can speak and stay, and a page can go without a word.
-    private func wait(for page: any OuroAppPage) async throws -> OuroAppValue {
+    private func wait(for page: any OuroAppPage) async throws {
         do {
             while page.isOpen { try await Task.sleep(for: pace.look) }
             let end = ContinuousClock.now + pace.lastWord
@@ -92,7 +108,6 @@ import OuroA2UI
             throw error
         }
         open = nil
-        return .string(try page.said?.get() ?? "unknown")
     }
 
     /// The link as it was given, with only what can't stand in one encoded. `URL(string:)` alone would encode the `%` of an escape again

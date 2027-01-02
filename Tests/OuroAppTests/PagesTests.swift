@@ -50,6 +50,19 @@ import Testing
         try await until("the page to close") { system.pages[1].isClosed }
     }
 
+    @Test func aPageThatNeverCameIsOpenedAgain() async throws {
+        let system = FakeSystem(), pages = OuroAppPages(system: system, pace: Self.pace)
+        let job = Task { try await pages.run(.share(text: "Join me")) }
+        try await until("the page") { system.pages.count == 1 }
+        system.pages[0].said = .failure(.refused)
+        system.pages[0].neverCame = true
+        system.pages[0].isOpen = false
+        try await until("the next page") { system.pages.count == 2 }
+        system.pages[1].said = .success("closed")
+        system.pages[1].isOpen = false
+        #expect(try await job.value == "closed")
+    }
+
     @Test func aSheetThatCannotOpenIsRefused() async throws {
         let system = FakeSystem()
         system.isBusy = true
@@ -135,6 +148,7 @@ import Testing
 @MainActor private final class FakePage: OuroAppPage {
     var said: Result<String, OuroAppFailure>?
     var isOpen = true
+    var neverCame = false
     var isClosed = false
     var deafTimes = 0
 
@@ -285,8 +299,23 @@ import MessageUI
     @Test func oneSheetOpensHoweverLongItTakesToCome() async throws {
         let system = RealSystem(OuroScreenPlaces()), page = try await open(OuroAppPages(system: system), system)
         #expect(system.pages.count == 1)
+        #expect(!(page.below is UIActivityViewController))
         #expect(page.controller.presentedViewController == nil)
         #expect(try await end(page) != nil)
+    }
+
+    /// As when a press shares and closes the app's own sheet it was in.
+    @Test func aSheetEndsWhenWhatItWasToOpenOverGoesFirst() async throws {
+        let system = RealSystem(OuroScreenPlaces()), first = try await open(OuroAppPages(system: system), system)
+        let below = try #require(first.below), own = UIViewController()
+        #expect(try await end(first) != nil)
+        below.present(own, animated: false)
+        try await until("the app's sheet") { own.viewIfLoaded?.window != nil && !own.isBeingPresented }
+        let page = try #require(system.share(text: "Join me", url: nil, subject: nil) as? OuroAppSharePage)
+        #expect(page.below === own)
+        page.comesBy = .now + .seconds(600)
+        below.dismiss(animated: false)
+        try await until("the sheet to go") { !page.isOpen && below.presentedViewController == nil }
     }
 
     /// The system only logs that it won't open a second page over the same one.

@@ -70,15 +70,19 @@ import UIKit
     var isOpen: Bool {
         guard !hasGone else { return false }
         if controller.presentingViewController != nil { hasCome = true }
+        // What it was to open over can go meanwhile, as when a press shares and closes the sheet it was in.
+        let wasLeft = below?.viewIfLoaded?.window == nil
         let isWindowClosed = window?.windowScene.map { $0.activationState == .unattached } ?? true
         if hasCome {
             hasGone = presenter == nil || isWindowClosed
-        } else if isWindowClosed || ContinuousClock.now >= comesBy {
+        } else if isWindowClosed || wasLeft || ContinuousClock.now >= comesBy {
             hasGone = true
             said = .failure(.refused)
         }
         return !hasGone
     }
+
+    var neverCame: Bool { hasGone && !hasCome }
 
     /// The share sheet can go first and leave up the page of what was picked, which says what came of it when it goes.
     private var presenter: UIViewController? {
@@ -93,7 +97,7 @@ import UIKit
         presenter.dismiss(animated: true) { self.hasGone = true }
     }
 
-    /// Closes it also when it's still coming, which ``close()`` can't.
+    /// Asks until it has gone.
     func closeOnceItCan() {
         Task {
             while isOpen {

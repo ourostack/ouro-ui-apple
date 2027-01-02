@@ -267,7 +267,34 @@ public struct OuroTextField: View {
     private func box(_ palette: OuroTextFieldPalette) -> some View {
         let shape = RoundedRectangle(cornerRadius: theme.radius(OuroTextFieldMetrics.radius), style: .continuous)
         let edge = invalid ? palette.invalidEdge : (focused ? palette.focus : palette.edge)
-        return HStack(spacing: 8) {
+        return ZStack {
+            // A minimum height on the box would let it shrink to that around taller text when it's offered less room.
+            Color.clear.frame(width: 0, height: OuroTextFieldMetrics.minimumHeight(size))
+            row(palette)
+                // Several lines can still shrink to three, and scroll.
+                .fixedSize(horizontal: false, vertical: !multiline)
+        }
+        .font(OuroTextFieldMetrics.font(size))
+        .padding(.horizontal, variant == .outline ? OuroTextFieldMetrics.horizontalPadding : 0)
+        .background {
+            if variant == .outline { shape.fill(Color(palette.surface)) }
+        }
+        .overlay {
+            if variant == .outline {
+                shape.strokeBorder(Color(edge), lineWidth: focused || invalid ? OuroTextFieldMetrics.edgeWidth * 2 : OuroTextFieldMetrics.edgeWidth)
+                    .allowsHitTesting(false)
+            } else if focused {
+                shape.strokeBorder(Color(palette.focus), lineWidth: OuroTextFieldMetrics.edgeWidth * 2).padding(-4)
+                    .allowsHitTesting(false)
+            }
+        }
+        .contentShape(Rectangle()) // not the outline (#606)
+        .onTapGesture { focused = true }
+        .animation(OuroMotion.animation(.fast, reduceMotion: reduceMotion), value: focused)
+    }
+
+    private func row(_ palette: OuroTextFieldPalette) -> some View {
+        HStack(spacing: 8) {
             if type == .search {
                 Image(systemName: "magnifyingglass")
                     .foregroundStyle(Color(palette.description))
@@ -304,26 +331,6 @@ public struct OuroTextField: View {
                 .accessibilityValue(Text(revealed ? "Shown" : "Hidden"))
             }
         }
-        .font(OuroTextFieldMetrics.font(size))
-        .padding(.horizontal, variant == .outline ? OuroTextFieldMetrics.horizontalPadding : 0)
-        .frame(minHeight: OuroTextFieldMetrics.minimumHeight(size))
-        // A minimum height lets the box shrink to it around taller text when it's offered less room.
-        .fixedSize(horizontal: false, vertical: true)
-        .background {
-            if variant == .outline { shape.fill(Color(palette.surface)) }
-        }
-        .overlay {
-            if variant == .outline {
-                shape.strokeBorder(Color(edge), lineWidth: focused || invalid ? OuroTextFieldMetrics.edgeWidth * 2 : OuroTextFieldMetrics.edgeWidth)
-                    .allowsHitTesting(false)
-            } else if focused {
-                shape.strokeBorder(Color(palette.focus), lineWidth: OuroTextFieldMetrics.edgeWidth * 2).padding(-4)
-                    .allowsHitTesting(false)
-            }
-        }
-        .contentShape(Rectangle()) // not the outline (#606)
-        .onTapGesture { focused = true }
-        .animation(OuroMotion.animation(.fast, reduceMotion: reduceMotion), value: focused)
     }
 
     @ViewBuilder private func input(_ palette: OuroTextFieldPalette) -> some View {

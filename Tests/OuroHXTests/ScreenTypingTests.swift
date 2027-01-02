@@ -270,6 +270,23 @@ extension KeptFieldTests {
             #expect(app.heard.last == "go press")
         }
 
+        @Test func aHalfComposedWordInAnotherWindowIsLeftAlone() async throws {
+            let one = try await Shown(App(Self.screen())), two = try await Shown(App(Self.screen()))
+            defer { one.close(); two.close() }
+            // Both ways round, as one of the windows is always in front.
+            for (here, there) in [(one, two), (two, one)] {
+                try there.editor().unmarkText()
+                let mine = (here.text ?? "") + "a"
+                try here.type("a")
+                try there.compose("に")
+                here.app.press()
+                try await here.until("the press") { here.app.heard.last == "go press" }
+                here.app.heard = []
+                #expect(here.text == mine)
+                #expect(try there.editor().hasMarkedText())
+            }
+        }
+
         @Test func aFieldThatLeavesTellsItsLastWordsOnce() async throws {
             let app = try App(Self.screen())
             let shown = try await Shown(app)

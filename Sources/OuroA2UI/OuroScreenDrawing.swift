@@ -49,6 +49,7 @@ package struct OuroScreenDrawing: View {
             send(event)
         }
         OuroScreenNodeView(node: tree, pen: pen, focus: $focus, spoken: $spoken)
+            .background { OuroWindowReader(typing.place).accessibilityHidden(true) }
             .onChange(of: tree, initial: true) { _, now in
                 words.add(typing)
                 typing.redrawn(now, send)

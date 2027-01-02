@@ -126,6 +126,8 @@ import OuroHX
         init(_ node: ComposedNode) { (id, component) = (bytes(node.id), node.component) }
     }
 
+    /// The window this drawing is in.
+    let place = OuroWindowPlace()
     let halfWord: OuroHalfWord
     /// The field somebody is in, which is the one a half-composed word is in.
     fileprivate weak var current: OuroTypedField?
@@ -136,7 +138,7 @@ import OuroHX
     /// Where the person was in a field the tree moved, until its new view has focus.
     private var caret: (field: OuroTypedField, range: NSRange)?
 
-    init(halfWord: OuroHalfWord = .inTheFieldWithTheKeyboard) { self.halfWord = halfWord }
+    init(halfWord: OuroHalfWord? = nil) { self.halfWord = halfWord ?? .inTheField(of: place) }
 
     fileprivate func isHalfWord(in field: OuroTypedField) -> Bool { current === field && halfWord.isThere() }
 

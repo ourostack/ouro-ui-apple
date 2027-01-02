@@ -58,6 +58,10 @@ struct KeyboardSpaceTests {
         for less in [0, 50, 70] as [CGFloat] {
             #expect(answer(field, to: ProposedViewSize(width: 320, height: less)).height == whole)
         }
+        // A long answer gives up room for what is around it, down to its three lines, and scrolls.
+        let long = AnyView(OuroTextField("Name", text: .constant(String(repeating: "line\n", count: 20))).composedInput(multiline: true, number: false))
+        #expect(answer(long, to: ProposedViewSize(width: 320, height: nil)).height > 200)
+        #expect(answer(long, to: ProposedViewSize(width: 320, height: 150)).height <= 150)
     }
 
     @MainActor private func answer(_ view: AnyView, to offered: ProposedViewSize) -> CGSize {

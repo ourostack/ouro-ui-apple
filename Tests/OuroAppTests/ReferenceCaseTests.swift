@@ -22,7 +22,7 @@ import Testing
                 // Reading a message is the brain's side.
                 guard packet["only"] == nil else { continue }
                 let packed = try CaseJSON.message(value).packed()
-                #expect(try OuroAppValue(json: packed.json) == json, why)
+                #expect(try OuroAppValue(json: packed.json) == CaseJSON.tidy(json), why)
                 #expect(packed.bytes == bytes, why)
             } else {
                 let jobs = try #require(value["jobs"]?.array), asked = OuroAppReply(OuroAppPacket(json: try json.json(), bytes: bytes)).asked
@@ -43,9 +43,9 @@ import Testing
 
     @Test func everyCasePasses() throws {
         let file = try Self.file()
-        #expect(file["version"] == "3.1.0")
+        #expect(file["version"] == "3.2.0")
         let cases = try #require(file["cases"]?.array)
-        #expect(cases.count >= 158)
+        #expect(cases.count >= 161)
         var ids: Set<String> = []
         for item in cases {
             let id = try #require(item["id"]?.string)
@@ -236,10 +236,13 @@ enum CaseJSON {
         }
     }
 
-    /// Without what means the same left out: no tries, and no `finish`.
+    /// One way to write what core lets a kit write in two: no tries and no `finish` are left out.
     static func tidy(_ value: OuroAppValue) -> OuroAppValue {
         switch value {
         case .array(let items): .array(items.map(tidy))
+        // A device that doesn't say whether it's shut isn't, and this host always says.
+        case .object(let members) where members["reducedMotion"] != nil && members["foldedShut"] == nil:
+            tidy(.object(members.merging(["foldedShut": false]) { old, _ in old }))
         case .object(let members): .object(members.filter { !($0.key == "tries" && $0.value == 0) && !($0.key == "finish" && $0.value == false) }.mapValues(tidy))
         default: value
         }
@@ -261,6 +264,7 @@ enum CaseJSON {
             case "network": return .device(.online(value == "online"))
             case "textSize": return .device(.textSize(try #require(value.number)))
             case "reducedMotion": return .device(.reducedMotion(try #require(value.bool as Bool?)))
+            case "foldedShut": return .device(.foldedShut(try #require(value.bool as Bool?)))
             default: throw CaseError("unknown device change")
             }
         case let type: throw CaseError("a kit never sends the host \(type)")
@@ -274,7 +278,8 @@ enum CaseJSON {
             device: OuroAppMessage.Device(timeZone: try timeZone(device["timeZone"]),
                                           firstDayOfWeek: Int(try #require(device["firstDayOfWeek"]?.integer)), language: try #require(device["language"]?.string),
                                           isOnline: device["network"] == "online", textSize: try #require(device["textSize"]?.number),
-                                          reducedMotion: try #require(device["reducedMotion"]?.bool as Bool?)))
+                                          reducedMotion: try #require(device["reducedMotion"]?.bool as Bool?),
+                                          foldedShut: device["foldedShut"]?.bool ?? false))
     }
 
     private static func timeZone(_ json: OuroAppValue?) throws -> OuroAppTimeZone {

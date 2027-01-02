@@ -26,6 +26,9 @@ final class OuroAppEngine: @unchecked Sendable {
         /// How long to leave the lock to another host in which a person chose to carry on.
         var lockLeft = Duration.seconds(4)
         var tick = Duration.milliseconds(500)
+        /// How long a start in front waits for a foldable's hinge. On an iPhone Duo simulator a view heard it 0.25 to 0.55 s after it appeared
+        /// (9 launches, #1039).
+        var hinge = Duration.seconds(2)
         /// How long a closing host may take.
         var giveUp = Duration.seconds(30)
     }
@@ -58,6 +61,8 @@ final class OuroAppEngine: @unchecked Sendable {
     private var isOpen = false
     /// What happened while the first try for the lock went on. It waits until the host has opened.
     private var opening: (link: String?, inBack: Bool, since: DispatchTime, early: [(OuroAppEngine) -> Void])?
+    /// Whether a view can still say how the hinge is. Until it has, a start would say that a shut foldable is open.
+    private var awaitsHinge: Bool
     private var lockSince: DispatchTime?
     private var saidLockIsBusy = false
     private var lockProblem: OuroAppFailure?
@@ -82,7 +87,7 @@ final class OuroAppEngine: @unchecked Sendable {
 
     init(store: OuroAppStore, jobs: OuroAppJobs, rules: any OuroAppScreenRules, device: OuroAppMessage.Device,
          calendar: (@Sendable (Int64) -> (zone: OuroAppTimeZone, firstDayOfWeek: Int))? = nil, pace: Pace = Pace(),
-         show: @escaping @Sendable (Shown) -> Void, report: @escaping @Sendable (String) -> Void, brain: @escaping Brain) {
+         awaitsHinge: Bool = false, show: @escaping @Sendable (Shown) -> Void, report: @escaping @Sendable (String) -> Void, brain: @escaping Brain) {
         self.store = store
         self.brain = brain
         self.show = show
@@ -90,6 +95,7 @@ final class OuroAppEngine: @unchecked Sendable {
         self.pace = pace
         self.device = device
         self.calendar = calendar
+        self.awaitsHinge = awaitsHinge
         storage = OuroAppStorage(store)
         inbox = OuroAppInbox(store)
         runner = OuroAppJobRunner(jobs: jobs, storage: storage, report: report)
@@ -120,8 +126,14 @@ extension OuroAppEngine {
                 if decisions.lock == .released { stay.end() }
             }
             guard !isOpen, opening == nil else { return }
-            opening = (link, inBack, .now(), [])
+            let waits = awaitsHinge && !inBack
+            opening = (waits ? nil : link, inBack, .now(), [])
             if inBack { askToStay() }
+            if waits {
+                // The app can end during the wait, and a message of its own is on disk at once.
+                if let link { message(OuroAppMessage(now: Self.now(), .device(.link(link)))) }
+                queue.asyncAfter(deadline: .now() + pace.hinge.interval) { [weak self] in self?.stopAwaitingHinge() }
+            }
             later { engine in
                 engine.watch()
                 engine.tryToOpen()
@@ -150,14 +162,31 @@ extension OuroAppEngine {
         whenOpen { $0.step(.event(now: now, event, drawn: drawn)) }
     }
 
+    /// What a view says of the hinge. Nil is nothing about the device: a view has no hinge as it moves from one screen to the other.
+    func hingeIs(shut: Bool?) {
+        if let shut { update { $0.foldedShut = shut } }
+        later { $0.stopAwaitingHinge() }
+    }
+
+    private func stopAwaitingHinge() {
+        guard awaitsHinge else { return }
+        awaitsHinge = false
+        guard opening?.inBack == false else { return }
+        // The time to try for the lock starts here.
+        opening?.since = .now()
+        later { $0.tryToOpen() }
+    }
+
     /// Keeps the device as it is now for the next start, and tells the brain what changed.
     func update(_ change: @escaping @Sendable (inout OuroAppMessage.Device) -> Void) {
         let now = Self.now()
         later { engine in
             var new = engine.device
             change(&new)
-            // An unopened host has nobody to tell, and its first start says it all.
-            engine.keep(new).forEach { engine.message(OuroAppMessage(now: now, .device($0))) }
+            let changes = engine.keep(new)
+            // Until the host has opened there's nobody to tell, and its first start says it all.
+            guard engine.opening == nil else { return }
+            changes.forEach { engine.message(OuroAppMessage(now: now, .device($0))) }
         }
     }
 
@@ -171,6 +200,7 @@ extension OuroAppEngine {
         if new.isOnline != old.isOnline { changes.append(.online(new.isOnline)) }
         if new.textSize != old.textSize { changes.append(.textSize(new.textSize)) }
         if new.reducedMotion != old.reducedMotion { changes.append(.reducedMotion(new.reducedMotion)) }
+        if new.foldedShut != old.foldedShut { changes.append(.foldedShut(new.foldedShut)) }
         return changes
     }
 
@@ -214,6 +244,7 @@ extension OuroAppEngine {
             guard isOpen || opening != nil else { return }
             askToStay()
             message(OuroAppMessage(now: now, .life(.background)))
+            stopAwaitingHinge()
         }
     }
 
@@ -242,6 +273,7 @@ extension OuroAppEngine {
             untilClosed = self
             giveUpLater()
             message(OuroAppMessage(now: Self.now(), .life(.closing)))
+            stopAwaitingHinge()
         }
     }
 
@@ -487,7 +519,7 @@ extension OuroAppEngine {
     }
 
     private func tryToOpen() {
-        guard let opening else { return }
+        guard let opening, opening.inBack || !awaitsHinge else { return }
         if opening.inBack { askToStay() }
         if !isLeftToAnother(), var read = takeLock() {
             let link = opening.link

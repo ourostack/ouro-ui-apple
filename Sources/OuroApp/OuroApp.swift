@@ -1,4 +1,5 @@
 import OuroA2UI
+import OuroHX
 import SwiftUI
 
 /// The screen of an app whose behaviour is shared code: what ``OuroAppHost`` was last given, or the app's own page when it has none.
@@ -36,6 +37,7 @@ public struct OuroApp<Screen: View, Fallback: View>: View {
             .onChange(of: look, initial: true) { _, now in
                 host.update(textSize: now.textSize, reducedMotion: now.reducedMotion)
             }
+            .ouroHinge(Binding { .none } set: { host.hingeIs($0) })
             .onAppear { host.appeared() }
             .onOpenURL { host.open($0) }
     }

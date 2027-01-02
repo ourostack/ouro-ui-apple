@@ -3,6 +3,7 @@ import Network
 import Observation
 import OSLog
 import OuroA2UI
+import OuroHX
 import SwiftUI
 import Synchronization
 #if canImport(UIKit)
@@ -50,7 +51,8 @@ public final class OuroAppHost {
                 report: @escaping @Sendable (String) -> Void = { _ in }, brain: @escaping @Sendable (OuroAppMessage) async -> OuroAppReply) {
         let relay = OuroAppRelay()
         let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "OuroApp", category: "OuroApp")
-        engine = OuroAppEngine(store: store, jobs: jobs, rules: rules, device: Self.deviceNow(), calendar: OuroAppWatching.calendar, show: { shown in
+        engine = OuroAppEngine(store: store, jobs: jobs, rules: rules, device: Self.deviceNow(), calendar: OuroAppWatching.calendar,
+                               awaitsHinge: OuroHingeReading.isExpected, show: { shown in
             // The main queue keeps their order.
             DispatchQueue.main.async { MainActor.assumeIsolated { relay.host?.take(shown) } }
         }, report: { words in
@@ -90,7 +92,8 @@ public final class OuroAppHost {
     /// ``OuroAppMessage/Content/errand(id:_:)``. For a push that must arrive, call ``OuroAppStore/leaveErrand(_:)`` instead: that one stays
     /// until the shared code says it's done.
     public func push(_ payload: OuroAppValue) {
-        open(inBackground: true)
+        // A push that a person taps opens the app in front, where a foldable's start waits for its hinge.
+        open(inBackground: !OuroHingeReading.isExpected || Self.isInBackground)
         engine.push(payload)
     }
 
@@ -105,15 +108,21 @@ public final class OuroAppHost {
     }
 
     func appeared() {
-        // SwiftUI's scene phase says "background" in a window that isn't a SwiftUI scene's.
-        #if canImport(UIKit)
-        let inBackground = UIApplication.shared.applicationState == .background
-        #else
-        let inBackground = false
-        #endif
+        let inBackground = Self.isInBackground
         open(inBackground: inBackground)
         if !inBackground { engine.comeToFront() }
     }
+
+    // SwiftUI's scene phase says "background" in a window that isn't a SwiftUI scene's.
+    private static var isInBackground: Bool {
+        #if canImport(UIKit)
+        UIApplication.shared.applicationState == .background
+        #else
+        false
+        #endif
+    }
+
+    func hingeIs(_ hinge: OuroHinge) { engine.hingeIs(shut: hinge == .none ? nil : hinge == .closed) }
 
     func update(textSize: Double, reducedMotion: Bool) {
         engine.update {

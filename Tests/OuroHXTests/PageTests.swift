@@ -123,6 +123,37 @@ import Testing
         var body: some View { OuroScreen(screens.tree, onEvent: { _ in screens.tree }, onProblems: { Issue.record("\($0)") }) }
     }
 
+    /// In a stack or a centred group too, what somebody reads stays when rows come in above it.
+    @Test(arguments: ["Stack", "Screen.Centered"]) func rowsInAGroupComeInAboveAReader(_ holder: String) async throws {
+        func tree(_ rows: [Int]) -> ComposedNode {
+            ComposedNode(id: "page", component: "Screen.Page", props: ["title": .string("Visits")], children: [
+                ComposedNode(id: "group", component: holder, props: [:], children: rows.map { ComposedNode(id: "row-\($0)", component: "Text", props: ["text": .string("Visit \($0)")]) }),
+            ])
+        }
+        let screens = Screens()
+        screens.tree = tree(Array(0..<60))
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 360, height: 400), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = NSHostingView(rootView: Screen(screens: screens).ouroTheme(.pearl))
+        window.alphaValue = 0 // nobody needs to see it
+        window.orderBack(nil)
+        defer { window.close() }
+
+        for _ in 0..<100 where window.contentView.flatMap(scroll) == nil { try await Task.sleep(for: .milliseconds(20)) }
+        try await Task.sleep(for: .milliseconds(200))
+        let page = try #require(window.contentView.flatMap(scroll)), content = try #require(page.documentView)
+        page.contentView.scroll(to: CGPoint(x: 0, y: 500))
+        page.reflectScrolledClipView(page.contentView)
+        try await Task.sleep(for: .milliseconds(300))
+        let tall = content.frame.height
+        screens.tree = tree([100, 101, 102] + Array(0..<60))
+        for _ in 0..<100 where content.frame.height == tall { try await Task.sleep(for: .milliseconds(20)) }
+        try await Task.sleep(for: .milliseconds(300))
+        let added = content.frame.height - tall
+        #expect(added > 20)
+        #expect(abs(page.contentView.bounds.minY - 500 - added) < 0.5, "the page went to \(page.contentView.bounds.minY) for \(added) of new rows")
+    }
+
     /// A row pressed far down can open another page, which has to start at its own top.
     @Test func anotherPageStartsAtItsTop() async throws {
         let screens = Screens()

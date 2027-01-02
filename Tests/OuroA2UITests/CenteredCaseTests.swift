@@ -319,6 +319,18 @@ import Testing
         }
     }
 
+    @Test func aRowWithAnEmptyGroupIsAsTallAsOneWithout() throws {
+        func height(_ props: A2UIObject, _ children: [ComposedNode]) throws -> Int {
+            var props = props
+            props["title"] = .string("Eggs")
+            return try picture(part("row", "Screen.Item", props, children), Look(width: 320), marks: false).height
+        }
+        let empty = part("none", "Screen.Centered"), without = try height([:], [])
+        for props in [[:], ["media": .string("none")], ["actions": .array([.string("none")])]] as [A2UIObject] {
+            #expect(try height(props, [empty]) == without, "\(props)")
+        }
+    }
+
     /// What a Stack in it, or a list, holds starts where it would anywhere else.
     @Test func aListInItStartsWhereItWould() throws {
         let list = part("list", "List", ["items": .array([.string("Eggs")])])

@@ -152,8 +152,8 @@ struct OuroScreenNodeView: View {
                 .modifier(A2UILabel(label: node.props["@label"]?.string))
                 // What only shows something gives its tap to the pressable row it's in.
                 .allowsHitTesting(!letsTapsThrough || node.canTakeTaps)
-                // A stack's own children say more about where a reader is than the whole of it.
-                .modifier(OuroPageRow(id: bytes(node.id), isOwn: node.component != "Stack"))
+                // What a stack or a centred group holds says more about where a reader is than the whole of it.
+                .modifier(OuroPageRow(id: bytes(node.id), isOwn: !["Stack", "Screen.Centered"].contains(node.component)))
         }
     }
 
@@ -204,9 +204,10 @@ private struct OuroScreenItem: View {
 
     var body: some View {
         let first = node.props["media"]?.string.map(bytes), after = (node.props["actions"]?.array ?? []).compactMap(\.string).map(bytes)
-        let media = node.children.first { bytes($0.id) == first }
-        let actions = after.compactMap { id in node.children.first { bytes($0.id) == id } }
-        let content = node.children.filter { bytes($0.id) != first && !after.contains(bytes($0.id)) }
+        let shown = node.children.filter { !$0.isEmptyCentered }
+        let media = shown.first { bytes($0.id) == first }
+        let actions = after.compactMap { id in shown.first { bytes($0.id) == id } }
+        let content = shown.filter { bytes($0.id) != first && !after.contains(bytes($0.id)) }
         let size = OuroItemMediaSize(rawValue: node.text("mediaSize")) ?? OuroItemMetrics.defaultMediaSize
         OuroItem(node.text("title"), description: node.props["description"]?.string, variant: OuroItemVariant(rawValue: node.text("variant")) ?? .plain,
                  size: OuroItemSize(rawValue: node.text("size")) ?? .md, mediaSize: size,

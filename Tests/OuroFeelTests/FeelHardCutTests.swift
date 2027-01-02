@@ -102,6 +102,46 @@ import Testing
         #expect(twice.picturesMoveOn().detections.count == 1, "\(twice.picturesMoveOn().text)")
     }
 
+    /// A busy Mac films one drawing of a fade more than once before the app gets to the next. What was drawn when is from the two films of
+    /// Poopalz's wheel that were called cuts, then one whose first drawing came late, and two with nothing left to draw after the big step (poopalz#822).
+    @Test(arguments: [[(1.022, 0.24), (1.19, 0.95), (1.308, 1)], [(0.805, 0.19), (0.873, 0.57), (0.991, 0.95), (1.057, 1)], [(1, 0.95), (1.17, 1)], [(1.022, 0.24), (1.19, 1)], [(1.022, 0.04), (1.19, 1)]])
+    func aFadeFilmedTwiceIsNeverACut(_ drawn: [(t: Double, u: Double)]) {
+        // Filmed every 0.065 s, and as each was drawn.
+        let times = drawn.map(\.t) + stride(from: 0.05, to: 2, by: 0.065).filter { t in !drawn.contains { abs($0.t - t) < 0.03 } }
+        func film(_ u: (Double) -> Double) -> FeelPictures {
+            var film = self.film { _, _ in }
+            film.pictures = times.sorted().map { t in
+                var page = Page()
+                page.show(mix(u(t)), at: t)
+                return .init(t: t, pixels: Data(page.pixels))
+            }
+            return film
+        }
+        let faded = film { t in drawn.last { $0.t <= t }?.u ?? 0 }.picturesMoveOn()
+        #expect(faded.passed && faded.text.contains("could not tell for 1 change"), "\(faded.text)")
+        // Filmed at the same times with nothing drawn between, it's a cut.
+        let cut = film { $0 < drawn[0].t ? 0 : 1 }.picturesMoveOn()
+        #expect(cut.detections.count == 1, "\(cut.text)")
+    }
+
+    /// None of these is a step of the cut beside it, as its colours go another way: a cut to a third picture, a press that dims the old one, and
+    /// a dim that lifts from the new one.
+    @Test func aCutJustBesideAnotherChangeFails() {
+        func shown(_ colour: (Int, Int, Int), _ light: Double = 1) -> (Int, Int, Int) {
+            (Int(Double(colour.0) * light), Int(Double(colour.1) * light), Int(Double(colour.2) * light))
+        }
+        let dark = (40, 40, 120)
+        let films: [(what: String, film: FeelPictures)] = [
+            ("a third picture", film { $0.show($1 < 0.8 ? Self.green : $1 < 1 ? Self.blue : dark, at: $1) }),
+            ("a press", film { $0.show($1 < 1 ? shown(Self.green, 1 - 0.15 * min(1, max(0, ($1 - 0.75) / 0.1))) : dark, at: $1) }),
+            ("a dim that lifts", film { $0.show($1 < 1 ? shown(Self.green, 0.96) : shown(Self.blue, $1 < 1.15 ? 0.96 : 1), at: $1) }),
+        ]
+        for (what, film) in films {
+            let result = film.picturesMoveOn()
+            #expect(result.detections.count == 1, "\(what): \(result.text)")
+        }
+    }
+
     /// The film began while the keyboard was still leaving, so all that's on the page was read somewhere else (#905).
     @Test func aCutOnAPageThatMovedIsNeverSilent() {
         func page(up: Double) -> [FeelPictures.Thing] {

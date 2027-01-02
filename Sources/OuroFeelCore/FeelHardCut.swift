@@ -93,6 +93,8 @@ extension FeelPictures {
         public var name: String
         /// The whole page was somewhere else when what's on it was read, so it could have jumped there and the picture with it.
         var isOnMovedPage = false
+        /// The old picture was already turning into the new one, or the new one went on the same way, so this is a step of a movement.
+        var isStep = false
     }
 
     /// The largest step between two pictures that still tells a cut from a quick movement, in seconds; and the largest just before and
@@ -100,6 +102,9 @@ extension FeelPictures {
     static let quick = 0.075, wait = 0.12
     /// How long the old picture held before, and the new one after, in seconds.
     static let held = 0.1
+    /// How close in time two steps of one movement are, in seconds. A busy Mac films one drawing of a fade two or three times before the
+    /// app gets to the next, and then it looks held (poopalz#822: 0.17 s from one to the next).
+    static let stepped = 0.3
 
     /// Judges the film. It fails when a solid part of the screen, 80 by 80 points or more and at rest, showed another picture
     /// from one frame to the next and kept it. What isn't one, because it should change at once or isn't in place:
@@ -114,7 +119,8 @@ extension FeelPictures {
     /// - an edge on its way across: the frames beside it uncover the parts beside it.
     ///
     /// With Reduce Motion on everything passes. When the app drew nothing for over 0.075 s across a change, or 0.12 s just before or after, a
-    /// quick movement could have been missed: that is never called a cut, only noted. So is a change on a page that sits elsewhere than when
+    /// quick movement could have been missed: that is never called a cut, only noted. So is a change that was under way already, or went
+    /// on, within 0.3 s: a busy Mac films one drawing of a fade more than once. So is a change on a page that sits elsewhere than when
     /// what's on it was read, as when the film began while the keyboard was still leaving.
     public func picturesMoveOn() -> FeelResult {
         let check = FeelCheck.picturesMoveOn.name
@@ -150,7 +156,7 @@ extension FeelPictures {
         }
         if unsure > 0, sure.isEmpty {
             findings.append(.note("could not tell for \(unsure) \(unsure == 1 ? "change" : "changes"): the app drew too few pictures "
-                + "just before, across or just after it, or the whole page moved in the film, so it could have moved"))
+                + "just before, across or just after it, it was changing already or went on, or the whole page moved in the film, so it could have moved"))
         }
         if isBlank, sure.isEmpty { findings.append(Self.blank) }
         if let ended, sure.isEmpty { findings.append(.couldNotCheck("the film stopped before the test was done: \(ended)")) }
@@ -197,7 +203,7 @@ extension FeelPictures {
     /// fade; across it, into the last old one, and out of the first new one. After a
     /// wait the old picture can be filmed once more though the change is under way, and one that took long to take shows a later time than its own.
     func isSure(_ cut: Cut) -> Bool {
-        !cut.isOnMovedPage && gap(cut) <= Self.quick && cut.from > 0 && pictures[cut.from].t - pictures[0].t >= Self.held
+        !cut.isOnMovedPage && !cut.isStep && gap(cut) <= Self.quick && cut.from > 0 && pictures[cut.from].t - pictures[0].t >= Self.held
             && pictures[cut.from].t - pictures[cut.from - 1].t <= Self.wait
             && (cut.to + 1 == pictures.count || pictures[cut.to + 1].t - pictures[cut.to].t <= Self.wait)
     }
@@ -284,7 +290,7 @@ extension FeelPictures {
                       isPicture(raw[i - 1], in: part), isPicture(raw[i], in: part),
                       isKept(part, from: i, raw), !isEdge(part, at: i, parts) else { return nil }
                 let name = name(box, at: i)
-                return name.isChosen ? nil : Cut(from: i - 1, to: i, frame: box, name: name.name, isOnMovedPage: page == .moved)
+                return name.isChosen ? nil : Cut(from: i - 1, to: i, frame: box, name: name.name, isOnMovedPage: page == .moved, isStep: isStep(part, at: i, raw))
             }
         }
     }
@@ -358,6 +364,19 @@ extension FeelPictures {
         }
         let later = (i + 1..<pictures.count).prefix { pictures[$0].t - pictures[i].t <= 0.6 }, earlier = (0..<i).reversed().prefix { pictures[i].t - pictures[$0].t <= 0.6 }
         return !later.contains { same($0, i - 1) >= 0.8 } && !earlier.contains { same($0, i) >= 0.8 } && later.last.map { same($0, i) >= 0.5 } != false
+    }
+
+    /// Whether a movement the film shows more of takes it there: nearly all of the part had gone some of the way from the old picture to the new one
+    /// shortly before, or went further the same way shortly after. Somebody moving about in the picture changes too little of it to count.
+    private func isStep(_ part: Part, at i: Int, _ raw: [[UInt8]]) -> Bool {
+        // In the colour that changes most, as the others may hardly change.
+        let ways = part.pixels.map { p -> (at: Int, way: Int) in
+            let steps = (0..<3).map { Int(raw[i][p * 3 + $0]) - Int(raw[i - 1][p * 3 + $0]) }, most = (0..<3).max { abs(steps[$0]) < abs(steps[$1]) }!
+            return (p * 3 + most, steps[most].signum())
+        }
+        func goesOn(into j: Int) -> Bool { ways.count { (Int(raw[j][$0.at]) - Int(raw[j - 1][$0.at])) * $0.way >= 2 } * 5 >= ways.count * 4 }
+        return (1..<i).reversed().prefix { pictures[i].t - pictures[$0].t <= Self.stepped }.contains(where: goesOn)
+            || (i + 1..<pictures.count).prefix { pictures[$0].t - pictures[i].t <= Self.stepped }.contains(where: goesOn)
     }
 
     /// Whether it's a step of something on its way across: this frame and two more close by each changed for good a part that touches the

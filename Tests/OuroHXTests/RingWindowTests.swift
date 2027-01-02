@@ -408,7 +408,7 @@ import Testing
         #expect(try value() == 0)
     }
 
-    /// Tests run side by side, and the setting that makes SwiftUI keep a page's nodes is the whole app's (#1064).
+    /// Tests run side by side, and the setting that makes SwiftUI build a page's nodes is the whole app's (#1064).
     @Test func aRingIsStillReadWhenAnotherReaderEnds() async throws {
         AssistiveReading.begin()
         defer { AssistiveReading.end() }

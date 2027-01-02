@@ -4,6 +4,7 @@ import SwiftUI
 /// that is, so this asks the platform.
 @MainActor final class OuroPageFocus {
     fileprivate weak var inside: OuroPlatformView?
+    var isInFooter = false
 
     /// How far down to scroll, or up when it is negative. Nil when nothing in the page has the focus, or it is in view.
     func outOfView() -> CGFloat? {

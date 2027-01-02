@@ -80,12 +80,16 @@ struct OuroPageFooter: View {
     let covered: EdgeInsets
     let page: Color
     let line: Color
+    let focus: OuroPageFocus
     let onHeight: (CGFloat) -> Void
+    @FocusState private var hasFocus: Bool
 
     var body: some View {
         let (stays, height) = (stays, height)
         ZStack(alignment: .top) {
             VStack(spacing: OuroPageMetrics.footerGap) { parts }
+                .focused($hasFocus)
+                .onChange(of: hasFocus) { focus.isInFooter = hasFocus }
                 .environment(\.ouroButtonFillsWidth, true)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: OuroPageMetrics.footerWidth)

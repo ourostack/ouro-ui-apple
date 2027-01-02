@@ -145,6 +145,10 @@ import Testing
         model.footer = 270
         try await screen.settle()
         #expect(screen.footer + 270 / 2 < 500, "what has the focus went out of view with the footer, to \(screen.footer)")
+        try await screen.go(to: 0)
+        model.footer = 94
+        try await screen.settle()
+        #expect(screen.offset == 0, "a footer that came back is in view, and the page moved to \(screen.offset)")
         #expect(model.focused == "footer")
         #expect(model.made == 1, "its parts were made again")
     }

@@ -304,7 +304,7 @@ public struct OuroPage<Content: View>: View {
             VStack(spacing: 0) {
                 held
                 if let footer {
-                    OuroPageFooter(parts: footer, stays: footerStays, height: footerHeight, covered: room.covered, page: Color(palette.page), line: Color(footerLine)) { footerHeight = $0 }
+                    OuroPageFooter(parts: footer, stays: footerStays, height: footerHeight, covered: room.covered, page: Color(palette.page), line: Color(footerLine), focus: focus) { footerHeight = $0 }
                 }
             }
             .background { if footer != nil { OuroPageFocusMark(focus: focus).accessibilityHidden(true) } }
@@ -331,7 +331,8 @@ public struct OuroPage<Content: View>: View {
         Task {
             // Once it is laid out: what has the focus can have gone behind the footer, or below the page's end with it.
             try? await Task.sleep(for: .milliseconds(20))
-            if let by = focus.outOfView() { spot.scrollTo(y: (place.line ?? 0) + by) }
+            // A footer that stays is in view wherever the page is.
+            if !(footerStays && focus.isInFooter), let by = focus.outOfView() { spot.scrollTo(y: (place.line ?? 0) + by) }
         }
     }
 

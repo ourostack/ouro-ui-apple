@@ -281,6 +281,56 @@ extension ReplayKitTests {
         await window.close()
     }
 
+    // MARK: Screen.Centered
+
+    /// Each of `centered.spec.json`'s cases: what is in the group is read from the top down with no element for the group, and
+    /// Tab goes straight to what can be used.
+    @Test func aCentredGroupIsReadAndTabbedThroughAsItsSpecSays() async throws {
+        let cases = try #require(A2UIJSON.parse(Data(contentsOf: ComponentSpecTests.root.appending(path: "centered.spec.json")))["cases"]?.array)
+        #expect(cases.count >= 5)
+        let catalog = try OuroScreenCatalog(parts: .parse(Data(#"{"App.Hand":{"description":"A picture.","props":{}}}"#.utf8)))
+        let roles = ["AXImage": "image", "AXHeading": "heading", "AXStaticText": "text", "AXButton": "button"]
+        for one in cases {
+            let id = one["id"]?.string ?? "?", wanted = (one["agent"]?["children"]?.array ?? []).map { ($0["role"]?.string ?? "", $0["name"]?.string ?? "") }
+            let children = wanted.enumerated().map { index, said in
+                switch said.0 {
+                case "image": ComposedNode(id: "\(index)", component: "App.Hand", props: [:])
+                case "button": Self.button("\(index)", said.1)
+                default: ComposedNode(id: "\(index)", component: said.0 == "heading" ? "Heading" : "Text", props: ["text": .string(said.1)])
+                }
+            }
+            let image = wanted.first { $0.0 == "image" }?.1 ?? ""
+            let tree = ComposedNode(id: "intro", component: "Screen.Centered", props: one["props"]?.object ?? [:], children: children)
+            try await ReplayWindow.runEvents()
+            let app = App(), size = CGSize(width: 320, height: 480)
+            let view = OuroScreen(tree, catalog: catalog, components: ["App.Hand": OuroScreenComponent { _ in
+                Color.orange.frame(width: 80, height: 80).accessibilityElement().accessibilityLabel(image).accessibilityAddTraits(.isImage)
+            }]) { event in
+                app.heard.append("\(event.event) \(event.origin?.rawValue ?? "?")")
+                return tree
+            } onProblems: { app.problems += $0 }
+            let window = ReplayWindow(view.frame(width: size.width, height: size.height).ouroTheme(.pearl), size: size)
+            _ = try await words(wanted.last?.1 ?? "", in: window)
+
+            // The window's own view comes first, and is no part of the page.
+            let read = window.nodes.dropFirst().map { node in
+                (roles[node.role] ?? node.role, node.name.isEmpty ? node.value as? String ?? "" : node.name)
+            }
+            #expect(read.map { "\($0.0) \($0.1)" } == wanted.map { "\($0.0) \($0.1)" }, "\(id)")
+            #expect(app.problems.isEmpty, "\(id): \(app.problems)")
+            let stops = one["focusOrder"]?.array ?? []
+            if ReplayWindow.keyboardNavigation, !stops.isEmpty {
+                window.window.makeFirstResponder(nil)
+                try window.key("Tab")
+                try await Task.sleep(for: .milliseconds(250))
+                try window.key("Space")
+                try await until("\(id): Space on the first stop told the app nothing") { !app.heard.isEmpty }
+                #expect(app.heard == ["press keyboard"], "\(id)")
+            }
+            await window.close()
+        }
+    }
+
     /// A card's title presses the row it is in, unless the card has a press of its own. Then all of the card is the card's.
     @Test func aCardInARowKeepsOnlyThePressesItAskedFor() async throws {
         try await ReplayWindow.runEvents()

@@ -68,6 +68,10 @@ targets:
     sources:
       - path: ../../Tests/OuroAppTests
         excludes: [ReferenceCaseTests.swift, Resources]
+      # Core's cases for a centred page, measured at an iPhone's own text sizes: a Mac's text has one.
+      - path: ../../Tests/OuroA2UITests/CenteredCaseTests.swift
+      - path: ../../Tests/OuroA2UITests/Screen/screens.cases.json
+        buildPhase: resources
       - Tests
     dependencies:
       - target: OuroAppExample

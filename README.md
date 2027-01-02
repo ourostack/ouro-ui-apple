@@ -302,7 +302,7 @@ ComposedSurface(shown.tree, data: shown.data, onPress: callTool, onHandoff: open
 
 ### An app's own screen (preview)
 
-`OuroScreen` draws a screen of your app from a tree your own code made, so one description of it draws here, on Android and on the web. It can change without notice until an app has shipped with it on all three. The parts of Ouro's a person can press so far are `Screen.Button` and `Screen.Item`, a row; parts of your own have names that start with `App.`.
+`OuroScreen` draws a screen of your app from a tree your own code made, so one description of it draws here, on Android and on the web. It can change without notice until an app has shipped with it on all three. The parts of Ouro's so far are `Screen.Button`, `Screen.Item`, a row, and `Screen.Centered`, which puts a page's picture, title and words in the middle; parts of your own have names that start with `App.`.
 
 ```swift
 OuroScreen(tree) { event in

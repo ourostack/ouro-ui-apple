@@ -8,6 +8,8 @@ on:
       - "Sources/OuroApp/**"
       - "Sources/OuroA2UI/**"
       - "Tests/OuroAppTests/**"
+      - "Tests/OuroA2UITests/CenteredCaseTests.swift"
+      - "Tests/OuroA2UITests/Screen/**"
       - "Examples/OuroAppExample/**"
       - "Package.swift"
       - ".github/workflows/app-host.yml"

@@ -68,7 +68,7 @@ import Testing
 
     /// How many this kit ran when it last gained a part. A newer core can only add to them.
     @Test func noCaseIsLost() {
-        #expect(Self.trees.count >= 28)
+        #expect(Self.trees.count >= 29)
         #expect(Self.events.count >= 66)
         #expect(Self.cases("catalogs").count >= 4)
     }
@@ -104,14 +104,19 @@ import Testing
         #expect(OuroScreenCatalog().treeProblems(button).isEmpty)
     }
 
-    /// A card is drawn even when nobody checked it, so the drawing leaves a screen's button out too.
-    @MainActor @Test func aCardDrawsNoScreensButton() throws {
+    /// A card is drawn even when nobody checked it, so the drawing leaves a screen's button and its centred group out too.
+    @MainActor @Test func aCardDrawsNoScreensPart() throws {
         func card(_ label: String, _ component: String = "Screen.Button", prop: String = "label") throws -> DrawnPicture {
             let node = ComposedNode(id: "send", component: component, props: [prop: .string(label)])
             return try DrawnPicture(VStack { Text("Card"); ComposedSurface(node, onPress: { _ in }, onHandoff: { _, _ in }) })
         }
         #expect(try card("Send") == card("Delete everything"))
         #expect(try card("Send", "Text", prop: "text") != card("Delete everything", "Text", prop: "text"))
+        func centred(_ words: String) throws -> DrawnPicture {
+            let node = ComposedNode(id: "intro", component: "Screen.Centered", props: [:], children: [ComposedNode(id: "said", component: "Text", props: ["text": .string(words)])])
+            return try DrawnPicture(VStack { Text("Card"); ComposedSurface(node, onPress: { _ in }, onHandoff: { _, _ in }) })
+        }
+        #expect(try centred("Hi") == centred("Delete everything"))
     }
 
     @Test func aPartThatCantBeCheckedIsRefused() {

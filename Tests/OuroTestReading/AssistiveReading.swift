@@ -1,9 +1,10 @@
 #if os(macOS)
 import AppKit
 
-/// Reads a window as VoiceOver does. SwiftUI on a Mac builds a page's accessibility nodes only if an assistive client is asking when
-/// the page is first read, and that is one setting for the whole app (the gallery's `ActionsRecord`). Tests run side by side, so the
-/// setting stays on until the last one reading has ended: a test that switched it off itself left the others' pages empty (#1064).
+/// Reads a window as VoiceOver does. SwiftUI on a Mac builds a page's accessibility nodes when the page is read while an assistive
+/// client is asking (the gallery's `ActionsRecord`), and that is one setting for the whole app. Nodes already built stay when it goes
+/// off. Tests run side by side, so it stays on until the last one reading has ended: a test that switched it off itself left the page
+/// of another, which hadn't read it yet, empty (#1064).
 @MainActor package enum AssistiveReading {
     private static var readers = 0
 

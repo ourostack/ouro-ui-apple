@@ -40,12 +40,14 @@ import UIKit
 @MainActor class OuroAppControllerPage<Controller: UIViewController>: NSObject, OuroAppPage {
     let controller: Controller
     private(set) weak var below: UIViewController?
+    private(set) weak var window: UIWindow?
     fileprivate(set) var said: Result<String, OuroAppFailure>?
-    private var isClosed = false
+    private var hasGone = false
 
     init(_ controller: Controller, over below: UIViewController) {
         self.controller = controller
         self.below = below
+        window = below.viewIfLoaded?.window
     }
 
     /// False when the system didn't open it, which it only logs.
@@ -54,12 +56,20 @@ import UIKit
         return controller.presentingViewController != nil
     }
 
+    /// Once it has gone it stays gone, whatever the app shows next. A window that's closed takes its pages with it, though they never hear.
+    var isOpen: Bool {
+        if !hasGone { hasGone = presenter == nil || window?.windowScene.map { $0.activationState == .unattached } ?? true }
+        return !hasGone
+    }
+
     /// The share sheet can go first and leave up the page of what was picked, which says what came of it when it goes.
-    var isOpen: Bool { controller.presentingViewController != nil || (said == nil && !isClosed && below?.presentedViewController != nil) }
+    private var presenter: UIViewController? {
+        controller.presentingViewController ?? (said == nil && below?.presentedViewController != nil ? below : nil)
+    }
 
     func close() {
-        isClosed = true
-        controller.presentingViewController?.dismiss(animated: true)
+        guard isOpen, let presenter, let top = presenter.presentedViewController, !top.isBeingPresented, !top.isBeingDismissed else { return }
+        presenter.dismiss(animated: true)
     }
 }
 
@@ -218,10 +228,11 @@ import AppKit
     }
 
     /// Not every service says when it's done. Its page is a sheet on the window, or another app in front. Once the app has been in front
-    /// for two seconds with no sheet, it has gone.
+    /// for two seconds with no sheet, it has gone. So has a menu that was told to close and said nothing for as long.
     var isOpen: Bool {
-        guard said == nil, !isClosed, let window, window.isVisible else { return false }
-        guard service != nil, NSApplication.shared.isActive, window.attachedSheet == nil else {
+        let app = NSApplication.shared
+        guard said == nil, let window, window.isVisible || window.isMiniaturized || app.isHidden else { return false }
+        guard service == nil ? isClosed : app.isActive && window.attachedSheet == nil else {
             quietSince = nil
             return true
         }
@@ -230,7 +241,7 @@ import AppKit
         return ContinuousClock.now < since + .seconds(2)
     }
 
-    /// A service that was picked has a page of its own, which only the person can close.
+    /// A service that was picked has a page of its own, which only the person can close. Until then nothing else opens.
     func close() {
         isClosed = true
         picker?.close()

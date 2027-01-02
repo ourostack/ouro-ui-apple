@@ -80,6 +80,32 @@ import Testing
         #expect(parts.path == (isEmail ? to : "555&body=x?a#bc%26,d+e"))
     }
 
+    /// An escape stays as it was, also beside a letter that has to be encoded.
+    @Test(arguments: [
+        ("https://a.test/x%20y/é?q=é&z=a%26b%2B|c", "https://a.test/x%20y/%C3%A9?q=%C3%A9&z=a%26b%2B%7Cc"),
+        ("https://a.test/50%/%zz#a%2Fb#c", "https://a.test/50%25/%25zz#a%2Fb%23c"),
+        ("https://a.test:8080?list[]=(1,2)", "https://a.test:8080?list%5B%5D=(1,2)"),
+        ("https://a.test", "https://a.test"),
+    ]) func aSharedLinkIsTheOneThatWasGiven(link: String, shared: String) async throws {
+        let system = FakeSystem()
+        let job = Task { try await OuroAppPages(system: system, pace: Self.pace).run(.share(url: link)) }
+        try await until("the page") { system.pages.count == 1 }
+        #expect(system.shared.map(\.absoluteString) == [shared])
+        job.cancel()
+        _ = await job.result
+    }
+
+    /// The system ignores a page that's told to close while it's still coming.
+    @Test func aPageThatDidNotCloseIsToldAgain() async throws {
+        let system = FakeSystem()
+        system.deafTimes = 3
+        let pages = OuroAppPages(system: system, pace: Self.pace), job = Task { try await pages.run(.share(text: "Join me")) }
+        try await until("the page") { system.pages.count == 1 }
+        job.cancel()
+        await #expect(throws: CancellationError.self) { try await job.value }
+        try await until("the page to go") { !system.pages[0].isOpen }
+    }
+
     @Test func aPartSaysWhereItIsUntilItHasGone() async throws {
         let place = try TestPlace()
         let host = OuroAppHost(store: place.store, rules: OuroScreenCatalog()) { message in
@@ -105,8 +131,11 @@ import Testing
     var said: Result<String, OuroAppFailure>?
     var isOpen = true
     var isClosed = false
+    var deafTimes = 0
 
     func close() {
+        deafTimes -= 1
+        guard deafTimes < 0, !isClosed else { return }
         isClosed = true
         // As the real ones do, it takes a while to go.
         Task {
@@ -119,6 +148,8 @@ import Testing
 @MainActor private final class FakeSystem: OuroAppPageSystem {
     var pages: [FakePage] = []
     var links: [String] = []
+    var shared: [URL] = []
+    var deafTimes = 0
     var hasTexts = true
     var opensLinks = true
     var isBusy = false
@@ -128,11 +159,15 @@ import Testing
         guard !isBusy else { return nil }
         if pages.contains(where: \.isOpen) { openedTwo = true }
         let page = FakePage()
+        page.deafTimes = deafTimes
         pages.append(page)
         return page
     }
 
-    func share(text: String?, url: URL?, subject: String?) -> (any OuroAppPage)? { page() }
+    func share(text: String?, url: URL?, subject: String?) -> (any OuroAppPage)? {
+        if let url { shared.append(url) }
+        return page()
+    }
     func canText(_ text: String) -> Bool { hasTexts }
     func compose(_ text: String, to: String?) -> (any OuroAppPage)? { page() }
     func open(_ link: URL) async -> Bool {
@@ -203,6 +238,30 @@ import MessageUI
         #expect(try await end(page) == .ok("unknown"))
     }
 
+    @Test func aWindowThatClosesEndsTheJobAndTheNextOpens() async throws {
+        let parts = OuroScreenPlaces(), system = RealSystem(parts), pages = OuroAppPages(system: system)
+        let window = TestWindow(Color.clear.frame(width: 80, height: 40).modifier(OuroScreenPlace(id: "invite")).environment(\.ouroScreenPlaces, parts))
+        parts.press("invite")
+        try await until("the part") { (parts.pressedView?.bounds.width ?? 0) > 0 }
+        var page = try await open(pages, system)
+        page.window?.windowScene = nil
+        try await until("the answer") { ending.answer == .ok("unknown") }
+        window.close()
+        parts.press("gone")
+        page = try await open(pages, system)
+        #expect(try await end(page) != nil)
+    }
+
+    @Test func aCancelledSheetClosesThoughItWasStillComing() async throws {
+        let system = RealSystem(OuroScreenPlaces()), pages = OuroAppPages(system: system)
+        let job = Task { try await pages.run(Self.share) }
+        try await until("the sheet") { system.pages.count == 1 }
+        job.cancel()
+        await #expect(throws: CancellationError.self) { try await job.value }
+        try await until("the sheet to go") { !system.pages[0].isOpen }
+        #expect(try await end(try await open(pages, system)) != nil)
+    }
+
     @Test func eachResultOfTheTextPageHasItsAnswer() {
         #expect(OuroAppTextPage.answer(.sent) == .success("sent"))
         #expect(OuroAppTextPage.answer(.cancelled) == .success("closed"))
@@ -270,7 +329,9 @@ import MessageUI
             let job = Task { try await pages.run(.share(text: "Join me", url: "https://example.com/i/ab")) }
             try await until("the menu") { system.pages.count == count }
             job.cancel()
-            _ = await job.result
+            await #expect(throws: CancellationError.self) { try await job.value }
+            // Only a menu that was open tells its delegate that it closed.
+            try await until("the menu to close") { system.pages[count - 1].said == .success("closed") }
         }
         window.close()
     }

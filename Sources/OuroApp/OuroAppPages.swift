@@ -6,6 +6,7 @@ import OuroA2UI
     /// What the system has said came of it: `sent`, `closed`, `unknown`, or why it failed. Nil when it has said nothing.
     var said: Result<String, OuroAppFailure>? { get }
     var isOpen: Bool { get }
+    /// It may take a while, and does nothing while the page is still coming. Asking again does no harm.
     func close()
 }
 
@@ -47,7 +48,7 @@ import OuroA2UI
     func run(_ work: OuroAppJob.Work) async throws -> OuroAppValue {
         switch work {
         case .share(let text, let link, let subject):
-            let url = link.flatMap { URL(string: $0) }
+            let url = link.flatMap(Self.url)
             guard link == nil || url != nil else { throw OuroAppFailure.refused }
             return try await wait(for: show { system.share(text: text, url: url, subject: subject) })
         case .compose(let text, let to, let subject):
@@ -81,10 +82,32 @@ import OuroA2UI
             while page.said == nil, ContinuousClock.now < end { try await Task.sleep(for: pace.look) }
         } catch {
             page.close()
+            Task {
+                let end = ContinuousClock.now + pace.turn
+                while page.isOpen, ContinuousClock.now < end {
+                    try? await Task.sleep(for: pace.look)
+                    page.close()
+                }
+            }
             throw error
         }
         open = nil
         return .string(try page.said?.get() ?? "unknown")
+    }
+
+    /// The link as it was given, with only what can't stand in one encoded. `URL(string:)` alone would encode the `%` of an escape again
+    /// when the same part of the link also has such a letter.
+    static func url(_ link: String) -> URL? {
+        guard let start = link.dropFirst("https://".count).firstIndex(where: { "/?#".contains($0) }) else { return URL(string: link) }
+        let bytes = Array(link[start...].utf8), kept = Set((letters + "!$&'()*+,;=:@/?").utf8), hex = Set("0123456789abcdefABCDEF".utf8)
+        var rest = "", hasFragment = false
+        for (place, byte) in bytes.enumerated() {
+            let isEscape = byte == UInt8(ascii: "%") && place + 2 < bytes.count && hex.contains(bytes[place + 1]) && hex.contains(bytes[place + 2])
+            let opensFragment = byte == UInt8(ascii: "#") && !hasFragment
+            if opensFragment { hasFragment = true }
+            rest += kept.contains(byte) || isEscape || opensFragment ? String(UnicodeScalar(byte)) : String(format: "%%%02X", byte)
+        }
+        return URL(string: link[..<start] + rest)
     }
 
     /// An `sms:` link, or a `mailto:` one for an email address. Everything in it is encoded, so no words can add a field or a second address.

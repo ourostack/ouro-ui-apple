@@ -69,7 +69,18 @@ import UIKit
 
     func close() {
         guard isOpen, let presenter, let top = presenter.presentedViewController, !top.isBeingPresented, !top.isBeingDismissed else { return }
-        presenter.dismiss(animated: true)
+        // What's over the app after that is the app's own, and stays.
+        presenter.dismiss(animated: true) { self.hasGone = true }
+    }
+
+    /// Closes it also when it's still coming, which ``close()`` can't.
+    func closeOnceItCan() {
+        Task {
+            while isOpen {
+                close()
+                try? await Task.sleep(for: .milliseconds(100))
+            }
+        }
     }
 }
 
@@ -155,7 +166,7 @@ final class OuroAppTextPage: OuroAppControllerPage<MFMessageComposeViewControlle
 
     func messageComposeViewController(_ controller: MFMessageComposeViewController, didFinishWith result: MessageComposeResult) {
         said = Self.answer(result)
-        close()
+        closeOnceItCan()
     }
 }
 #elseif canImport(AppKit)

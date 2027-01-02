@@ -1,11 +1,13 @@
-import OuroA2UI
+// Testable, because the example app builds these tests outside the package, where `package` names can't be seen otherwise.
+@testable import OuroA2UI
 import SwiftUI
 import Testing
 @testable import OuroApp
 
 /// The system's share sheet and text page, with a system that does as it's told.
 @Suite(.serialized) @MainActor struct PagesTests {
-    private static let pace = OuroAppPages.Pace(look: .milliseconds(5), lastWord: .milliseconds(50), turn: .milliseconds(200))
+    /// The turn is long, because other tests can hold up the main thread while a page closes.
+    private static let pace = OuroAppPages.Pace(look: .milliseconds(5), lastWord: .milliseconds(50), turn: .seconds(30))
 
     /// What a page says, and what the job then answers. Nil: it goes without a word.
     nonisolated static let endings: [(Result<String, OuroAppFailure>?, OuroAppAnswer)] = [
@@ -51,7 +53,10 @@ import Testing
     @Test func aSheetThatCannotOpenIsRefused() async throws {
         let system = FakeSystem()
         system.isBusy = true
-        await #expect(throws: OuroAppFailure.refused) { try await OuroAppPages(system: system, pace: Self.pace).run(.share(text: "Join me")) }
+        var pace = Self.pace
+        pace.turn = .milliseconds(200)
+        let pages = OuroAppPages(system: system, pace: pace)
+        await #expect(throws: OuroAppFailure.refused) { try await pages.run(.share(text: "Join me")) }
     }
 
     @Test func withoutTextsALinkOpensInstead() async throws {
@@ -262,6 +267,29 @@ import MessageUI
         #expect(try await end(try await open(pages, system)) != nil)
     }
 
+    /// The app can show a sheet of its own as soon as the cancelled one has gone.
+    @Test func aCancelledSheetLeavesTheAppsNextSheetAlone() async throws {
+        let system = RealSystem(OuroScreenPlaces()), pages = OuroAppPages(system: system), page = try await open(pages, system, cancelled: true)
+        let below = try #require(page.below), own = UIViewController()
+        while page.controller.presentingViewController != nil { try await Task.sleep(for: .milliseconds(1)) }
+        below.present(own, animated: false)
+        // Longer than a cancelled page is told to close.
+        try await Task.sleep(for: .seconds(4))
+        #expect(own.presentingViewController != nil)
+        #expect(!page.isOpen)
+        below.dismiss(animated: false)
+        try await until("the app's sheet to go") { below.presentedViewController == nil }
+    }
+
+    /// The text page can say how it ended before it has finished opening.
+    @Test func aPageThatIsDoneWhileItIsStillComingCloses() async throws {
+        let system = RealSystem(OuroScreenPlaces())
+        let page = try #require(system.share(text: "Join me", url: nil, subject: nil) as? OuroAppSharePage)
+        #expect(page.controller.isBeingPresented)
+        page.closeOnceItCan()
+        try await until("the sheet to go") { !page.isOpen && page.controller.presentingViewController == nil }
+    }
+
     @Test func eachResultOfTheTextPageHasItsAnswer() {
         #expect(OuroAppTextPage.answer(.sent) == .success("sent"))
         #expect(OuroAppTextPage.answer(.cancelled) == .success("closed"))
@@ -271,16 +299,17 @@ import MessageUI
     @MainActor private final class Ending { var answer: OuroAppAnswer? }
     private let ending = Ending()
 
-    private func open(_ pages: OuroAppPages, _ system: RealSystem) async throws -> OuroAppSharePage {
+    private func open(_ pages: OuroAppPages, _ system: RealSystem, cancelled: Bool = false) async throws -> OuroAppSharePage {
         let before = system.pages.count
         ending.answer = nil
-        Task {
+        let job = Task {
             do { ending.answer = .ok(try await pages.run(Self.share)) } catch { ending.answer = .failed(error as? OuroAppFailure ?? .cancelled) }
         }
         try await until("the sheet") { system.pages.count > before || ending.answer != nil }
         let page = try #require(system.pages.last as? OuroAppSharePage)
         try await until("the sheet on the screen") { page.controller.viewIfLoaded?.window != nil && !page.controller.isBeingPresented }
         #expect(ending.answer == nil)
+        if cancelled { job.cancel() }
         return page
     }
 

@@ -267,7 +267,34 @@ public struct OuroTextField: View {
     private func box(_ palette: OuroTextFieldPalette) -> some View {
         let shape = RoundedRectangle(cornerRadius: theme.radius(OuroTextFieldMetrics.radius), style: .continuous)
         let edge = invalid ? palette.invalidEdge : (focused ? palette.focus : palette.edge)
-        return HStack(spacing: 8) {
+        return ZStack {
+            // A minimum height on the box would let it shrink to that around taller text when it's offered less room.
+            Color.clear.frame(width: 0, height: OuroTextFieldMetrics.minimumHeight(size))
+            row(palette)
+                // Several lines can still shrink to three, and scroll.
+                .fixedSize(horizontal: false, vertical: !multiline)
+        }
+        .font(OuroTextFieldMetrics.font(size))
+        .padding(.horizontal, variant == .outline ? OuroTextFieldMetrics.horizontalPadding : 0)
+        .background {
+            if variant == .outline { shape.fill(Color(palette.surface)) }
+        }
+        .overlay {
+            if variant == .outline {
+                shape.strokeBorder(Color(edge), lineWidth: focused || invalid ? OuroTextFieldMetrics.edgeWidth * 2 : OuroTextFieldMetrics.edgeWidth)
+                    .allowsHitTesting(false)
+            } else if focused {
+                shape.strokeBorder(Color(palette.focus), lineWidth: OuroTextFieldMetrics.edgeWidth * 2).padding(-4)
+                    .allowsHitTesting(false)
+            }
+        }
+        .contentShape(Rectangle()) // not the outline (#606)
+        .onTapGesture { focused = true }
+        .animation(OuroMotion.animation(.fast, reduceMotion: reduceMotion), value: focused)
+    }
+
+    private func row(_ palette: OuroTextFieldPalette) -> some View {
+        HStack(spacing: 8) {
             if type == .search {
                 Image(systemName: "magnifyingglass")
                     .foregroundStyle(Color(palette.description))
@@ -304,25 +331,6 @@ public struct OuroTextField: View {
                 .accessibilityValue(Text(revealed ? "Shown" : "Hidden"))
             }
         }
-        .font(OuroTextFieldMetrics.font(size))
-        .padding(.horizontal, variant == .outline ? OuroTextFieldMetrics.horizontalPadding : 0)
-        .frame(minHeight: OuroTextFieldMetrics.minimumHeight(size))
-        .modifier(Trial())
-        .background {
-            if variant == .outline { shape.fill(Color(palette.surface)) }
-        }
-        .overlay {
-            if variant == .outline {
-                shape.strokeBorder(Color(edge), lineWidth: focused || invalid ? OuroTextFieldMetrics.edgeWidth * 2 : OuroTextFieldMetrics.edgeWidth)
-                    .allowsHitTesting(false)
-            } else if focused {
-                shape.strokeBorder(Color(palette.focus), lineWidth: OuroTextFieldMetrics.edgeWidth * 2).padding(-4)
-                    .allowsHitTesting(false)
-            }
-        }
-        .contentShape(Rectangle()) // not the outline (#606)
-        .onTapGesture { focused = true }
-        .animation(OuroMotion.animation(.fast, reduceMotion: reduceMotion), value: focused)
     }
 
     @ViewBuilder private func input(_ palette: OuroTextFieldPalette) -> some View {
@@ -450,27 +458,4 @@ extension OuroTextContentType {
         }
     }
     #endif
-}
-
-private struct Trial: ViewModifier {
-    @ScaledMetric(relativeTo: .body) private var line = 22.0
-    func body(content: Content) -> some View {
-        switch UserDefaults.standard.integer(forKey: "trial") {
-        case 0: content.fixedSize(horizontal: false, vertical: true)
-        case 1: content.frame(minHeight: max(44, line))
-        case 2: content
-        default: Heard { content }
-        }
-    }
-}
-private struct Heard: Layout {
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let said = subviews[0].sizeThatFits(proposal)
-        fflush(stdout); print("HEARD offered \(String(describing: proposal.width)) x \(String(describing: proposal.height)) said \(said)")
-        return said
-    }
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        fflush(stdout); print("HEARD placed in \(bounds) offered \(String(describing: proposal.height))")
-        subviews[0].place(at: bounds.origin, proposal: proposal)
-    }
 }

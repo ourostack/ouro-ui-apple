@@ -49,6 +49,21 @@ struct KeyboardSpaceTests {
         #expect(answer(AnyView(Color.red.modifier(OuroSpaceTakenBack(takesBack: false))), to: offered) == answer(AnyView(Color.red), to: offered))
     }
 
+    /// Offered too little height, a field keeps all of it, so its edge stays around its text. Three lines stand in for the
+    /// largest text, which a Mac doesn't have.
+    @Test @MainActor func aFieldKeepsItsHeightWhenOfferedLess() {
+        let field = AnyView(OuroTextField("Name", text: .constant("")).composedInput(multiline: true, number: false))
+        let whole = answer(field, to: ProposedViewSize(width: 320, height: nil)).height
+        #expect(whole > 80, "taller than the least a field can be, \(whole)")
+        for less in [0, 50, 70] as [CGFloat] {
+            #expect(answer(field, to: ProposedViewSize(width: 320, height: less)).height == whole)
+        }
+        // A long answer gives up room for what is around it, down to its three lines, and scrolls.
+        let long = AnyView(OuroTextField("Name", text: .constant(String(repeating: "line\n", count: 20))).composedInput(multiline: true, number: false))
+        #expect(answer(long, to: ProposedViewSize(width: 320, height: nil)).height > 200)
+        #expect(answer(long, to: ProposedViewSize(width: 320, height: 150)).height <= 150)
+    }
+
     @MainActor private func answer(_ view: AnyView, to offered: ProposedViewSize) -> CGSize {
         final class Said: @unchecked Sendable { var size = CGSize.zero }
         struct Ask: Layout {

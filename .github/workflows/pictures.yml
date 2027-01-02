@@ -38,13 +38,7 @@ jobs:
           xcrun simctl ui "$UDID" increase_contrast enabled; open_ screen 0; sleep 6; shot screen-contrast
           xcrun simctl ui "$UDID" increase_contrast disabled
           size $big
-          for page in screen textfields; do for trial in 0 1 2; do open_ $page $trial; sleep 7; shot "$page-$trial-largest"; done; done
-          for page in screen textfields; do
-            xcrun simctl terminate "$UDID" $app 2>/dev/null || true
-            xcrun simctl launch --stdout="$PWD/pictures/heard-$page.txt" "$UDID" $app -theme pearl -page $page -trial 3 >/dev/null
-            sleep 8; shot "$page-3-largest"; xcrun simctl terminate "$UDID" $app || true
-          done
-          grep -h HEARD pictures/heard-*.txt | head -60 || true
+          for page in screen textfields; do open_ $page 0; sleep 7; shot "$page-largest"; done
       - uses: actions/upload-artifact@v4
         if: always()
         with:

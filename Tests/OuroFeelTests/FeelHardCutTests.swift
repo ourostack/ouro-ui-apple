@@ -124,7 +124,8 @@ import Testing
         #expect(cut.detections.count == 1, "\(cut.text)")
     }
 
-    /// None of these is a step of the cut beside it: a cut to a third picture, a press that dims the old one, and a dim that lifts from the new one.
+    /// None of these is a step of the cut beside it, as its colours go another way: a cut to a third picture, a press that dims the old one, and
+    /// a dim that lifts from the new one.
     @Test func aCutJustBesideAnotherChangeFails() {
         func shown(_ colour: (Int, Int, Int), _ light: Double = 1) -> (Int, Int, Int) {
             (Int(Double(colour.0) * light), Int(Double(colour.1) * light), Int(Double(colour.2) * light))

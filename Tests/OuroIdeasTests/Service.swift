@@ -34,6 +34,9 @@ actor Service {
     var duringLoad: (@Sendable () async -> Void)?
     /// The next idea arrives, and the phone never hears so.
     var losesReply = false
+    /// The next idea never arrives. It's kept here, for a test to send late.
+    private var dropsNext = false
+    private(set) var dropped: IdeasDraft?
     /// The parts it makes of the newest idea, once it's asked for the page again.
     private var readsInto: [String]?
     private var gone: Set<String> = []
@@ -63,6 +66,7 @@ actor Service {
     func holdReport() { holdsReport = true }
     func failSearches() { searchFails = true }
     func loseReply() { losesReply = true }
+    func dropNext() { dropsNext = true }
     func leaveOut(_ others: [IdeasOther]) { rest = others; page.more = true }
     func onFind(_ work: @escaping @Sendable () async -> Void) { duringFind = work }
     /// Makes one idea two, each with an id of its own, as the service does once it has read a Send.
@@ -116,6 +120,11 @@ actor Service {
         return page
     }
     func send(_ draft: IdeasDraft) throws -> IdeasMine {
+        if dropsNext {
+            dropsNext = false
+            dropped = draft
+            throw Down()
+        }
         if gone.contains(draft.id) { throw IdeasRefusal("You took that one back.") }
         if draft.words.count > 2000 { throw IdeasRefusal("That's too long.") }
         if let already = page.yours.first(where: { $0.id == draft.id || $0.id.hasPrefix(draft.id + "-") }) { return try answer { already } }
@@ -141,6 +150,8 @@ actor Service {
     func change(_ id: String, _ words: String) throws -> IdeasMine {
         if let refusal { throw refusal }
         if words.count > 2000 { throw IdeasRefusal("That's too long.") }
+        // New words for one it never got are refused, and so is that one if it comes later.
+        if !isDown, !page.yours.contains(where: { $0.id == id || $0.id.hasPrefix(id + "-") }) { gone.insert(id) }
         let mine = try mine(id) { $0.words = words; $0.state = .sent }
         page.yours.removeAll { $0.id.hasPrefix(id + "-") && $0.id != mine.id }
         if losesReply {

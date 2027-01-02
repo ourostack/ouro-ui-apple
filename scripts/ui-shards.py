@@ -109,11 +109,17 @@ SUITES = {
             # seconds: testVoiceOverLabels and six audit pages to shard 2, two pages to shard 3.
             2: {"tests": {"ComponentClaimTests/testASheetKeepsTheFocusedFieldInSightRatherThanItsEnd": 149.2,
                           "ComponentClaimTests/testAnEmptyStatesActionSpansTheWidthAtAccessibilitySizes": 150.3,
-                          "ComponentClaimTests/testVoiceOverLabels": 223.5},
+                          "ComponentClaimTests/testVoiceOverLabels": 223.5,
+                          # A dialog taller than its room (#894), here and in shards 3 and 4. Seconds from run 52984535624,
+                          # before these tests read the screen once a step; those marked ~ are guesses.
+                          "TallDialogTests/testAllOfATallDialogCanBeReachedOnAPhoneOnItsSide": 827.0,
+                          "TallDialogTests/testADialogWithFieldsLeavesItsSheetWhereItWas": 186.0},
                 "pages": {"sheet": 140.3, "loading": 69.1, "chat": 65.9, "avatars": 65.7, "immersive": 60.8,
                           "choices": 59.0, "items": 56.5}},
             3: {"tests": {"ComponentClaimTests/testEveryControlIs44Points": 253.5,
-                          "ComponentClaimTests/testEveryPageReadsTheSameTreeInEveryTheme": 442.5},
+                          "ComponentClaimTests/testEveryPageReadsTheSameTreeInEveryTheme": 442.5,
+                          "TallDialogTests/testAToastCoversNoneOfADialog": 748.0,
+                          "TallDialogTests/testAllOfADialogOverAShortSheetCanBeReached": 367.0},
                 # toasts, buttons and cards took 422 s together in that run; the figure for each is older.
                 "pages": {"toasts": 94.6, "buttons": 78.8, "cards": 35.0, "forms": 54.8, "navigation": 53.7}},
             4: {"tests": {"ComponentClaimTests/testCloseControlsClose": 38.3,
@@ -121,7 +127,16 @@ SUITES = {
                           "ComponentClaimTests/testATallSheetOpensAtItsTopAtTheLargestSize": 16.1,
                           "ComponentClaimTests/testAToastWithAnActionWaits": 21.2,
                           "FeelTests/testAToastStackArrivesWithoutJumpsGhostsOrALongSettle": 8.4,
-                          "ComponentClaimTests/testTheAuditWaitsOutASystemBanner": 20.7},
+                          "ComponentClaimTests/testTheAuditWaitsOutASystemBanner": 20.7,
+                          "TallDialogTests/testAllOfADialogInsideAShortOuroSheetCanBeReached": 590.0,  # ~
+                          "TallDialogTests/testAllOfATallDialogCanBeReachedWithTheKeyboardUp": 435.0,  # ~
+                          "TallDialogTests/testEveryButtonOfATallDialogWorks": 430.0,  # ~
+                          "TallDialogTests/testAToastThatComesWhileADialogIsOpen": 150.0,  # ~
+                          "TallDialogTests/testASheetsFieldStaysInSightAfterAQuestionAndAToast": 70.0,  # ~
+                          "TallDialogTests/testADialogThatFitsLooksAsItsPanelDoes": 70.0,  # ~
+                          "TallDialogTests/testAConfirmationInsideADialogAnswers": 23.0,
+                          "TallDialogTests/testADialogThatFitsIsOnlyAsTallAsItsParts": 18.0,
+                          "TallDialogTests/testAnEditorInADialogThatFitsScrolls": 11.0},
                 # The catch-all: it also audits every page no other shard names (UNMEASURED_PAGE seconds each in `plan`).
                 "pages": {"empty": 50.9, "banners": 68.9}},
         },

@@ -60,7 +60,7 @@ final class TallDialogTests: XCTestCase {
                 opener.tap()
                 XCTAssertTrue(app.staticTexts["Delete this note?"].waitForExistence(timeout: 10), "the confirmation never opened")
                 sleep(1)
-                checkAllIsReached(in: app, kind, name)
+                if button == "Delete" { checkAllIsReached(in: app, kind, name) }
             }
             let control = app.buttons[button].firstMatch
             bring(control, in: app)
@@ -95,14 +95,15 @@ final class TallDialogTests: XCTestCase {
         for size in [nil, Self.largest] {
             let name = Self.name("confirm inside a short Ouro sheet", size, false)
             for toasts in [0, 1] {
-                for button in ["Cancel", "Delete"] {
+                // Cancel is pressed once, where there is least room.
+                for button in size != nil && toasts > 0 ? ["Cancel", "Delete"] : ["Delete"] {
                     let app = launch("ouroSheet", size: size, sideways: false, toasts: toasts)
                     if toasts > 0 {
                         let toast = app.staticTexts["Recipe moved"].firstMatch
                         XCTAssertTrue(toast.exists, "\(name): no toast shows")
                         if size == nil, UIDevice.current.userInterfaceIdiom == .phone { XCTAssertGreaterThan(toast.frame.minY, app.windows.firstMatch.frame.midY, "\(name): the toast isn't on the sheet") }
                     }
-                    if button == "Cancel" { checkAllIsReached(in: app, "confirm", "\(name), \(toasts) toasts") }
+                    if button == "Delete" { checkAllIsReached(in: app, "confirm", "\(name), \(toasts) toasts") }
                     let control = app.buttons[button].firstMatch
                     bring(control, in: app)
                     control.tap()
@@ -344,7 +345,11 @@ final class TallDialogTests: XCTestCase {
         var read: [String: CGFloat] = [:]
         var still = 0
         for step in 0..<90 {
-            _ = waitUntil(step == 0 ? 1 : 0) { left.removeAll { self.isClear($0.1, in: app) || self.isRead($0.1, &read[$0.0, default: 0], in: app) }; return left.isEmpty }
+            _ = waitUntil(step == 0 ? 1 : 0) {
+                let room = self.room(in: app)
+                left.removeAll { self.isClear($0.1, in: app, room) || self.isRead($0.1, &read[$0.0, default: 0], in: app, room) }
+                return left.isEmpty
+            }
             if step == 0 { attach(app, name) }
             if left.isEmpty { break }
             let before = left[left.count - 1].1.frame
@@ -367,18 +372,28 @@ final class TallDialogTests: XCTestCase {
     }
 
     /// Whether all of `element` is on the screen and nothing is over it: no toast, no keyboard, no edge of the dialog.
-    private func isClear(_ element: XCUIElement, in app: XCUIApplication) -> Bool { hidden(element, in: app) == nil }
+    private func isClear(_ element: XCUIElement, in app: XCUIApplication, _ room: Room? = nil) -> Bool { hidden(element, in: app, room) == nil }
+
+    /// What can hide a part of a dialog. Each value is a query of the app, so a step that looks at every part reads it once.
+    private struct Room {
+        let window: CGRect, bottom: CGFloat, toasts: [CGRect]
+    }
+
+    private func room(in app: XCUIApplication) -> Room {
+        Room(window: app.windows.firstMatch.frame, bottom: bottom(app), toasts: toasts(in: app))
+    }
 
     /// Why `element` isn't clear, or nil when it is.
-    private func hidden(_ element: XCUIElement, in app: XCUIApplication) -> String? {
+    private func hidden(_ element: XCUIElement, in app: XCUIApplication, _ known: Room? = nil) -> String? {
         guard element.exists else { return "it isn't there" }
-        let frame = element.frame, window = app.windows.firstMatch.frame
+        let room = known ?? self.room(in: app)
+        let frame = element.frame, window = room.window
         guard !frame.isEmpty, window.contains(frame) else { return "\(frame) isn't in the window, \(window)" }
-        guard frame.maxY <= bottom(app) + 1 else { return "\(frame) goes under the keyboard, at \(bottom(app))" }
+        guard frame.maxY <= room.bottom + 1 else { return "\(frame) goes under the keyboard, at \(room.bottom)" }
         guard element.isHittable else { return "\(frame) can't be pressed" }
-        let (top, end) = clip(element, in: app)
+        let (top, end) = clip(element, in: app, room)
         guard frame.minY >= top - 1, frame.maxY <= end + 1 else { return "\(frame) is cut off by what scrolls, from \(top) to \(end)" }
-        return toasts(in: app).first { !frame.intersection($0.insetBy(dx: 0, dy: 1)).isEmpty }.map { "\(frame) is under a toast, at \($0)" }
+        return room.toasts.first { !frame.intersection($0.insetBy(dx: 0, dy: 1)).isEmpty }.map { "\(frame) is under a toast, at \($0)" }
     }
 
     /// The toast's words, which its description follows when it has one.
@@ -393,19 +408,19 @@ final class TallDialogTests: XCTestCase {
     }
 
     /// Whether all of some words taller than their room has been in sight by now, from the top down. `done` is how far.
-    private func isRead(_ element: XCUIElement, _ done: inout CGFloat, in app: XCUIApplication) -> Bool {
+    private func isRead(_ element: XCUIElement, _ done: inout CGFloat, in app: XCUIApplication, _ room: Room) -> Bool {
         guard element.exists, element.elementType == .staticText else { return false }
         let frame = element.frame
-        var (top, end) = clip(element, in: app)
-        for toast in toasts(in: app) where toast.intersects(frame) { top = max(top, toast.maxY) }
+        var (top, end) = clip(element, in: app, room)
+        for toast in room.toasts where toast.intersects(frame) { top = max(top, toast.maxY) }
         guard frame.height > end - top - 8, top - frame.minY <= done + 1 else { return false }
         done = max(done, end - frame.minY)
         return done >= frame.height - 1
     }
 
     /// The part of the screen `element` can show in: above the keyboard, and inside each scroll view that holds it.
-    private func clip(_ element: XCUIElement, in app: XCUIApplication) -> (top: CGFloat, end: CGFloat) {
-        var top: CGFloat = app.windows.firstMatch.frame.minY, end: CGFloat = bottom(app)
+    private func clip(_ element: XCUIElement, in app: XCUIApplication, _ room: Room) -> (top: CGFloat, end: CGFloat) {
+        var top: CGFloat = room.window.minY, end: CGFloat = room.bottom
         for view in app.scrollViews.containing(NSPredicate(format: "label == %@", element.label)).allElementsBoundByIndex {
             let frame: CGRect = view.frame
             top = max(top, frame.minY)

@@ -94,8 +94,8 @@ private struct OuroSheetScrollKey: EnvironmentKey {
 }
 
 extension EnvironmentValues {
-    /// The host of a sheet whose whole sheet scrolls: it places the sheet for the keyboard, so a field in it asks the
-    /// host and never scrolls it itself.
+    /// The host of the sheet this is in. While the whole sheet scrolls it places the sheet for the keyboard, so a field in
+    /// it asks the host and never scrolls it itself.
     var ouroSheetScroll: OuroSheetScrollHost? {
         get { self[OuroSheetScrollKey.self] }
         set { self[OuroSheetScrollKey.self] = newValue }
@@ -293,7 +293,7 @@ struct OuroKeyboardRoom: UIViewRepresentable {
             // An iPad's bar of shortcuts counts too: the field is kept above that as well.
             guard let window, OuroKeyboardPlace.shared.top(in: window) != nil else { return }
             scrolledByPerson = true
-            if let host, host.follows { host.onScroll() }
+            if let sheet, sheet.holds(self) { sheet.onScroll() }
         }
 
         @objc private func inputChanged(_ note: Notification) {

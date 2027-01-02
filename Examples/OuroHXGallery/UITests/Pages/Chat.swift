@@ -53,8 +53,13 @@ final class ChatPageClaims: GalleryPageClaims {
         }
     }
 
-    /// What the reaction contrast excuse could hide: the reaction's numeric count reads at 5:1 on its pill fill.
+    /// What the reaction contrast excuse could hide: the reaction's numeric count reads at 5:1 on its pill fill. Then the
+    /// composer's placeholder.
     @MainActor override class func afterAudit(_ app: XCUIApplication, _ run: GalleryAuditRun) {
+        defer {
+            let box = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@ AND elementType IN %@", "Message Ouro", [XCUIElement.ElementType.textField, .textView].map(\.rawValue)))
+            ComponentClaimTests.checkPlaceholder(of: box.firstMatch, in: app, run.name)
+        }
         let like = app.buttons["Like, 2"]
         guard like.exists, app.windows.firstMatch.frame.contains(like.frame) else { return }
         let frame = like.frame

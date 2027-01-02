@@ -1,6 +1,7 @@
 import Foundation
 import OuroAX
 import OuroHX
+import OuroTestWeb
 import Synchronization
 import Testing
 
@@ -30,15 +31,17 @@ extension ActionReportTests {
     @Test func nothingPluggedInSendsAndStoresNothing() async throws {
         let one = try #require(ReportCase.all.first { $0.id == "nothing-plugged-in" })
         func kept() -> String { "\(UserDefaults.standard.dictionaryRepresentation())" }
-        URLProtocol.registerClass(Asked.self)
-        defer { URLProtocol.unregisterClass(Asked.self) }
-        #expect(try await one.problems() == [])
-        #expect(Asked.links.withLock { $0 } == [])
-        #expect(!kept().contains("recipe-save"))
-        // The watch does see a request.
-        let url = try #require(URL(string: "https://reports.invalid/recipe-save"))
-        _ = try? await URLSession.shared.data(from: url)
-        #expect(Asked.links.withLock { $0 }.contains(url))
+        try await WebTurn.hold {
+            URLProtocol.registerClass(Asked.self)
+            defer { URLProtocol.unregisterClass(Asked.self) }
+            #expect(try await one.problems() == [])
+            #expect(Asked.links.withLock { $0 } == [])
+            #expect(!kept().contains("recipe-save"))
+            // The watch does see a request.
+            let url = try #require(URL(string: "https://reports.invalid/recipe-save"))
+            _ = try? await URLSession.shared.data(from: url)
+            #expect(Asked.links.withLock { $0 }.contains(url))
+        }
     }
 
     @Test func yourOwnWorkedDecidesForAnOuroActionToo() async {

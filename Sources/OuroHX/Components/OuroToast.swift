@@ -269,6 +269,16 @@ public enum OuroToastMetrics {
 
     /// The gap between expanded toasts.
     public static let stackSpacing: CGFloat = 8
+    /// Between the edge the toasts hang from and the first of them, and under the last on a sheet.
+    static let gap: CGFloat = 8
+    /// The height a sheet leaves for its toasts, gaps included: all of them when `expanded`, or the one in front and the
+    /// edges peeking out below it. `heights` are the toasts' own, the one in front first; none takes no room.
+    static func room(heights: [CGFloat], expanded: Bool) -> CGFloat {
+        guard let front = heights.first else { return 0 }
+        let above = expanded ? heights.dropLast().reduce(0, +) : 0
+        let last = expanded ? heights[heights.count - 1] : front
+        return placement(depth: heights.count - 1, expanded: expanded, above: above).offset + last + 2 * gap
+    }
     /// How far the first older toast peeks out below the one in front, collapsed; the next peeks 10 points more.
     public static let tuck: CGFloat = 12
 
@@ -407,6 +417,12 @@ struct OuroToasterLabels: Sendable {
 /// Draws the toasts where this view is when it is the newest host: the root, or an open sheet.
 struct OuroToastHost: ViewModifier {
     var isRoot = false
+    /// How far down the toasts start: under a sheet's header, so none covers its title, its question or its Close (#881).
+    var below: CGFloat = 0
+    /// Told the height the toasts take with the gaps around them, 0 when none shows, so a sheet leaves that room.
+    var onRoom: (CGFloat) -> Void = { _ in }
+    /// Told when a toast arrives, so a sheet scrolled away from its toasts shows them again.
+    var onArrival: () -> Void = {}
     @Environment(\.ouroToastModel) private var model
     @Environment(\.ouroToast) private var toaster
     @Environment(\.ouroToasterLabels) private var labels
@@ -419,13 +435,14 @@ struct OuroToastHost: ViewModifier {
     @State private var sizes: [String: CGSize] = [:]
     @State private var expandedByHand = false
 
+    private var expanded: Bool { expandedByHand || voiceOver || switchControl }
+
     func body(content: Content) -> some View {
         if let model {
             content
                 .overlay(alignment: .top) {
                     if model.hosts(isRoot ? nil : id) {
                         let visible = model.queue.visible
-                        let expanded = expandedByHand || voiceOver || switchControl
                         ZStack(alignment: .top) {
                             ForEach(Array(visible.enumerated()), id: \.element.id) { index, toast in
                                 let depth = visible.count - 1 - index
@@ -462,7 +479,7 @@ struct OuroToastHost: ViewModifier {
                         .gesture(TapGesture().onEnded { showAll(count: visible.count) }, isEnabled: !expanded)
                         .animation(OuroMotion.animation(.layout, reduceMotion: reduceMotion), value: expanded)
                         .padding(.horizontal, 16)
-                        .padding(.top, 8)
+                        .padding(.top, OuroToastMetrics.gap)
                         .frame(maxWidth: typeSize.isAccessibilitySize ? .infinity : OuroToastMetrics.maximumWidth + 32)
                         // The region is the stack's own width, not the screen's, so the audit's toast footprint is too.
                         .accessibilityElement(children: .contain)
@@ -470,10 +487,14 @@ struct OuroToastHost: ViewModifier {
                         .accessibilityIdentifier(OuroToastMetrics.regionIdentifier)
                         .accessibilityAction(named: Text(labels.showAllLabel)) { showAll(count: visible.count) }
                         .frame(maxWidth: .infinity)
+                        .padding(.top, below)
                         .onChange(of: visible.isEmpty) { _, empty in if empty { expandedByHand = false } }
                         .onChange(of: visible.map(\.id)) { _, ids in sizes = sizes.filter { ids.contains($0.key) } }
+                        // By showing, so one that takes the place of a toast with its id arrives too.
+                        .onChange(of: visible.map(\.showing)) { old, now in if now.contains(where: { !old.contains($0) }) { onArrival() } }
                     }
                 }
+                .onChange(of: room(model), initial: true) { _, room in onRoom(room) }
                 .onAppear { if !isRoot { model.enter(id) } }
                 // A sheet hands the toasts back as it starts to close, so one sent on its way out shows at the root.
                 .onChange(of: isPresented) { _, now in if !isRoot, !now { model.leave(id) } }
@@ -484,6 +505,11 @@ struct OuroToastHost: ViewModifier {
         } else {
             content
         }
+    }
+
+    private func room(_ model: OuroToastModel) -> CGFloat {
+        guard model.hosts(isRoot ? nil : id) else { return 0 }
+        return OuroToastMetrics.room(heights: model.queue.visible.reversed().map { sizes[$0.id]?.height ?? OuroToastMetrics.height }, expanded: expanded)
     }
 
     private func showAll(count: Int) {

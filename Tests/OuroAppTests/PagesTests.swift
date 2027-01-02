@@ -63,6 +63,30 @@ import Testing
         #expect(try await job.value == "closed")
     }
 
+    /// Either job can be the first to see that the page has gone.
+    @Test func aPageOpenedAgainWaitsForTheOneThatCameBetween() async throws {
+        for _ in 1...10 {
+            let system = FakeSystem(), pages = OuroAppPages(system: system, pace: Self.pace)
+            let one = Task { try await pages.run(.share(text: "one")) }
+            try await until("the page") { system.pages.count == 1 }
+            let two = Task { try await pages.run(.share(text: "two")) }
+            try await Task.sleep(for: .milliseconds(10))
+            system.pages[0].said = .failure(.refused)
+            system.pages[0].neverCame = true
+            system.pages[0].isOpen = false
+            for count in 2...3 {
+                try await until("the next page") { system.pages.count >= count }
+                try await Task.sleep(for: .milliseconds(30))
+                #expect(system.pages.count == count)
+                system.pages[count - 1].said = .success("closed")
+                system.pages[count - 1].isOpen = false
+            }
+            #expect(try await one.value == "closed")
+            #expect(try await two.value == "closed")
+            #expect(!system.openedTwo)
+        }
+    }
+
     @Test func aSheetThatCannotOpenIsRefused() async throws {
         let system = FakeSystem()
         system.isBusy = true
@@ -314,8 +338,11 @@ import MessageUI
         let page = try #require(system.share(text: "Join me", url: nil, subject: nil) as? OuroAppSharePage)
         #expect(page.below === own)
         page.comesBy = .now + .seconds(600)
-        below.dismiss(animated: false)
-        try await until("the sheet to go") { !page.isOpen && below.presentedViewController == nil }
+        try await until("the sheet to go") {
+            // The system ignores this while a sheet is on its way in or out.
+            if let top = own.presentedViewController ?? below.presentedViewController, !top.isBeingPresented, !top.isBeingDismissed { below.dismiss(animated: false) }
+            return !page.isOpen && below.presentedViewController == nil
+        }
     }
 
     /// The system only logs that it won't open a second page over the same one.

@@ -107,7 +107,8 @@ extension OuroAppPage {
             }
             throw error
         }
-        open = nil
+        // Another job may have opened one since.
+        if open === page { open = nil }
     }
 
     /// The link as it was given, with only what can't stand in one encoded. `URL(string:)` alone would encode the `%` of an escape again

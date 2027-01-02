@@ -362,9 +362,10 @@ private struct OuroProgressSpoken: ViewModifier {
 
     func body(content: Content) -> some View {
         #if os(macOS)
-        content.accessibilityRepresentation {
+        // Without a shape of its own, macOS 27 outlines the sliding segment too, past the bar's end.
+        content.contentShape(.accessibility, Rectangle()).accessibilityRepresentation {
             ProgressView(value: fraction)
-                .progressViewStyle(.linear)
+                .progressViewStyle(OuroProgressOutline())
                 .accessibilityLabel(Text(label))
                 .accessibilityValue(Text(value))
                 .accessibilityAddTraits(.updatesFrequently)
@@ -378,6 +379,14 @@ private struct OuroProgressSpoken: ViewModifier {
         #endif
     }
 }
+
+#if os(macOS)
+/// Fills the drawn bar's place. macOS 26 outlines a representation by its own size, and the system's linear bar keeps
+/// its own height whatever it is offered. The role comes from `ProgressView`, not its style.
+private struct OuroProgressOutline: ProgressViewStyle {
+    func makeBody(configuration: Configuration) -> some View { Color.clear }
+}
+#endif
 
 /// Says something is still under way when nothing may move: under Reduce Motion its content fades to 40% and back every
 /// 1.6 seconds, web's `ouro-pulse`. It starts at full strength. Otherwise it leaves its content alone.

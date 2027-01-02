@@ -273,11 +273,7 @@ public struct OuroTextField: View {
                     .foregroundStyle(Color(palette.description))
                     .accessibilityHidden(true)
             }
-            ZStack(alignment: .leading) {
-                // SwiftUI's field keeps its default height when the system's text size is larger, so a line of text holds the box open.
-                Text(verbatim: " ").hidden().accessibilityHidden(true)
-                input(palette)
-            }
+            input(palette)
             if clearable, !text.isEmpty, isEnabled {
                 Button {
                     text = ""
@@ -311,6 +307,7 @@ public struct OuroTextField: View {
         .font(OuroTextFieldMetrics.font(size))
         .padding(.horizontal, variant == .outline ? OuroTextFieldMetrics.horizontalPadding : 0)
         .frame(minHeight: OuroTextFieldMetrics.minimumHeight(size))
+        .modifier(Trial())
         .background {
             if variant == .outline { shape.fill(Color(palette.surface)) }
         }
@@ -453,4 +450,27 @@ extension OuroTextContentType {
         }
     }
     #endif
+}
+
+private struct Trial: ViewModifier {
+    @ScaledMetric(relativeTo: .body) private var line = 22.0
+    func body(content: Content) -> some View {
+        switch UserDefaults.standard.integer(forKey: "trial") {
+        case 0: content.fixedSize(horizontal: false, vertical: true)
+        case 1: content.frame(minHeight: max(44, line))
+        case 2: content
+        default: Heard { content }
+        }
+    }
+}
+private struct Heard: Layout {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let said = subviews[0].sizeThatFits(proposal)
+        fflush(stdout); print("HEARD offered \(String(describing: proposal.width)) x \(String(describing: proposal.height)) said \(said)")
+        return said
+    }
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        fflush(stdout); print("HEARD placed in \(bounds) offered \(String(describing: proposal.height))")
+        subviews[0].place(at: bounds.origin, proposal: proposal)
+    }
 }

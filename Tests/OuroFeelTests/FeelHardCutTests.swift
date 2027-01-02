@@ -103,8 +103,8 @@ import Testing
     }
 
     /// A busy Mac films one drawing of a fade more than once before the app gets to the next. What was drawn when is from the two films of
-    /// Poopalz's wheel that were called cuts, then one whose first drawing came late (poopalz#822).
-    @Test(arguments: [[(1.022, 0.24), (1.19, 0.95), (1.308, 1)], [(0.805, 0.19), (0.873, 0.57), (0.991, 0.95), (1.057, 1)], [(1, 0.7), (1.17, 1)]])
+    /// Poopalz's wheel that were called cuts, then one whose first drawing came late, and two with nothing left to draw after the big step (poopalz#822).
+    @Test(arguments: [[(1.022, 0.24), (1.19, 0.95), (1.308, 1)], [(0.805, 0.19), (0.873, 0.57), (0.991, 0.95), (1.057, 1)], [(1, 0.92), (1.17, 1)], [(1.022, 0.24), (1.19, 1)], [(1.022, 0.04), (1.19, 1)]])
     func aFadeFilmedTwiceIsNeverACut(_ drawn: [(t: Double, u: Double)]) {
         // Filmed every 0.065 s, and as each was drawn.
         let times = drawn.map(\.t) + stride(from: 0.05, to: 2, by: 0.065).filter { t in !drawn.contains { abs($0.t - t) < 0.03 } }
@@ -124,10 +124,21 @@ import Testing
         #expect(cut.detections.count == 1, "\(cut.text)")
     }
 
-    /// The one before went another way, so neither is a step of the other.
-    @Test func aCutJustAfterAnotherChangeFails() {
-        let result = film { $0.show($1 < 0.8 ? Self.green : $1 < 1 ? Self.blue : (200, 60, 60), at: $1) }.picturesMoveOn()
-        #expect(result.detections.count == 1, "\(result.text)")
+    /// None of these is a step of the cut beside it: a cut to a third picture, a press that dims the old one, and a dim that lifts from the new one.
+    @Test func aCutJustBesideAnotherChangeFails() {
+        func shown(_ colour: (Int, Int, Int), _ light: Double = 1) -> (Int, Int, Int) {
+            (Int(Double(colour.0) * light), Int(Double(colour.1) * light), Int(Double(colour.2) * light))
+        }
+        let dark = (40, 40, 120)
+        let films: [(what: String, film: FeelPictures)] = [
+            ("a third picture", film { $0.show($1 < 0.8 ? Self.green : $1 < 1 ? Self.blue : dark, at: $1) }),
+            ("a press", film { $0.show($1 < 1 ? shown(Self.green, 1 - 0.15 * min(1, max(0, ($1 - 0.75) / 0.1))) : dark, at: $1) }),
+            ("a dim that lifts", film { $0.show($1 < 1 ? shown(Self.green, 0.96) : shown(Self.blue, $1 < 1.15 ? 0.96 : 1), at: $1) }),
+        ]
+        for (what, film) in films {
+            let result = film.picturesMoveOn()
+            #expect(result.detections.count == 1, "\(what): \(result.text)")
+        }
     }
 
     /// The film began while the keyboard was still leaving, so all that's on the page was read somewhere else (#905).

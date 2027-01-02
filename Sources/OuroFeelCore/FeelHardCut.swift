@@ -366,15 +366,23 @@ extension FeelPictures {
         return !later.contains { same($0, i - 1) >= 0.8 } && !earlier.contains { same($0, i) >= 0.8 } && later.last.map { same($0, i) >= 0.5 } != false
     }
 
-    /// Whether a movement the film shows more of takes it there: nearly all of the part had gone some of the way from the old picture to the new one
-    /// shortly before, or went further the same way shortly after. Somebody moving about in the picture changes too little of it to count.
+    /// Whether it's a step of a fade the film shows more of: shortly before, the part went some of the way from the old picture to the new one,
+    /// or it went further the same way shortly after.
     private func isStep(_ part: Part, at i: Int, _ raw: [[UInt8]]) -> Bool {
-        // In the colour that changes most, as the others may hardly change.
-        let ways = part.pixels.map { p -> (at: Int, way: Int) in
-            let steps = (0..<3).map { Int(raw[i][p * 3 + $0]) - Int(raw[i - 1][p * 3 + $0]) }, most = (0..<3).max { abs(steps[$0]) < abs(steps[$1]) }!
-            return (p * 3 + most, steps[most].signum())
+        func step(_ p: Int, into j: Int) -> SIMD3<Float> {
+            let now = raw[j], last = raw[j - 1], at = p * 3
+            return SIMD3(Float(now[at]), Float(now[at + 1]), Float(now[at + 2])) - SIMD3(Float(last[at]), Float(last[at + 1]), Float(last[at + 2]))
         }
-        func goesOn(into j: Int) -> Bool { ways.count { (Int(raw[j][$0.at]) - Int(raw[j - 1][$0.at])) * $0.way >= 2 } * 5 >= ways.count * 4 }
+        func size(_ step: SIMD3<Float>) -> Float { (step * step).sum() }
+        // A fade moves every colour in proportion to how far it has to go, so its steps point the same way: 1 is exactly the same. A press
+        // that dims the picture, and a cut to a third one, point elsewhere. It's over 0.99 in both films of Poopalz's wheel, and 0.7 for a press.
+        func goesOn(into j: Int) -> Bool {
+            // Without the fifth that changed most: somebody moving about in the picture outweighs the first step of a slow fade.
+            let steps = part.pixels.map { (way: step($0, into: i), other: step($0, into: j)) }.sorted { size($0.other) < size($1.other) }.prefix(part.pixels.count * 4 / 5)
+            let product = steps.reduce(0) { $0 + ($1.way * $1.other).sum() }
+            let sizes = steps.reduce(0) { $0 + size($1.way) } * steps.reduce(0) { $0 + size($1.other) }
+            return product > 0 && product >= 0.9 * sizes.squareRoot()
+        }
         return (1..<i).reversed().prefix { pictures[i].t - pictures[$0].t <= Self.stepped }.contains(where: goesOn)
             || (i + 1..<pictures.count).prefix { pictures[$0].t - pictures[i].t <= Self.stepped }.contains(where: goesOn)
     }

@@ -2,6 +2,7 @@
 import AppKit
 import OuroA2UI
 import OuroHX
+import OuroTestReading
 import SwiftUI
 import Testing
 
@@ -12,10 +13,8 @@ import Testing
 
     @Test(arguments: [(Way.click, Way.assistiveTechnology, A2UIPressOrigin.assistiveTechnology), (.assistiveTechnology, .click, .pointer)])
     func theConfirmingPressSaysHowItArrived(opened: Way, confirmed: Way, origin: A2UIPressOrigin) async throws {
-        // SwiftUI on a Mac builds its accessibility nodes only once an assistive client asks (the gallery's ActionsRecord).
-        let app = NSApplication.shared, ask = NSSelectorFromString("accessibilitySetValue:forAttribute:")
-        _ = app.perform(ask, with: true, with: "AXEnhancedUserInterface")
-        defer { _ = app.perform(ask, with: false, with: "AXEnhancedUserInterface") }
+        AssistiveReading.begin()
+        defer { AssistiveReading.end() }
         let (plan, data) = try ComposedFieldsTests.plan()
         var presses: [PersonPress] = []
         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 390, height: 700), styleMask: [.titled], backing: .buffered, defer: false)

@@ -85,6 +85,15 @@ import Testing
         #expect(written(try Self.catalog().eventProblems(c.json["event"]!, on: tree, drawn: drawn)) == c.problems)
     }
 
+    @Test(arguments: ["ActionButton", "TextField", "App.Unknown"])
+    func aScreenRefusesUndeclaredAndAgentParts(_ component: String) throws {
+        let tree = ComposedNode(id: "unknown", component: component, props: [:])
+        let problems = try Self.catalog().treeProblems(tree.json)
+        #expect(problems.count == 1)
+        #expect(problems.first?.path == "/component")
+        #expect(problems.first?.message.hasPrefix("\(A2UIJSON.string(component).serialized) is not in this catalog;") == true)
+    }
+
     /// What is drawn on a colour of the app's own, to the byte.
     @Test(arguments: cases("fills")) func aFillsColors(_ c: Case) throws {
         let want = c.json["colors"]!, got = try #require(OuroFillColors(c.json["fill"]!.string!, moreContrast: c.json["moreContrast"] == .bool(true)))
@@ -130,5 +139,36 @@ import Testing
             try OuroScreenCatalog(parts: part("App.Wheel", #"{"description":"A wheel.","props":{},"events":{"pick":{"description":"It stopped.","value":{"option":{"description":"Where.","type":"string","names":"options"}}}}}"#))
         }
         #expect(throws: Never.self) { try OuroScreenCatalog(parts: part("App.Wheel", #"{"description":"A wheel.","props":{}}"#)) }
+    }
+
+    @Test(arguments: [
+        (#""namedBy":"top","slots":["top"]"#, "top can't be both a slot and namedBy, or a screen reader would speak a child's id."),
+    ])
+    func aPartWhoseSlotsClashIsRefusedInCoresWords(_ rules: String, _ words: String) throws {
+        let parts = try A2UIJSON.parse(Data(#"{"App.Wheel":{"description":"A wheel.","props":{"top":{"description":"On top.","type":{"kind":"string"}},"children":{"description":"Inside.","type":{"kind":"children"}}},\#(rules)}}"#.utf8))
+        #expect(OuroScreenCatalog.partProblems(parts) == ["component App.Wheel: \(words)"])
+    }
+
+    @Test func anAppsContentOnlyPartRestrictsItsChildrenToThatScreenPart() throws {
+        let parts = try A2UIJSON.parse(#"{"App.Reactions":{"description":"A row of reactions.","props":{"children":{"description":"Its reactions.","type":{"kind":"children"}}},"contentOnly":"Screen.Reaction"}}"#)
+        let catalog = try OuroScreenCatalog(parts: parts)
+        let invalid = A2UIJSON.object([
+            "id": .string("row"), "component": .string("App.Reactions"), "props": .object(A2UIObject()),
+            "children": .array([.object([
+                "id": .string("send"), "component": .string("Screen.Button"),
+                "props": .object(["label": .string("Send")]), "children": .array([]),
+            ])]),
+        ])
+        #expect(catalog.treeProblems(invalid).map(\.description) == [
+            #"{"path":"/children/0","message":"App.Reactions is made of Screen.Reaction, and \"send\" isn't one. Fix: make it one."}"#,
+        ])
+        let valid = A2UIJSON.object([
+            "id": .string("row"), "component": .string("App.Reactions"), "props": .object(A2UIObject()),
+            "children": .array([.object([
+                "id": .string("hands"), "component": .string("Screen.Reaction"),
+                "props": .object(["label": .string("Raised hands"), "emoji": .string("🙌")]), "children": .array([]),
+            ])]),
+        ])
+        #expect(catalog.treeProblems(valid).isEmpty)
     }
 }

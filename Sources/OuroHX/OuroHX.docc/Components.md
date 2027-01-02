@@ -59,6 +59,7 @@ struct SettingsScreen: View {
 | `Select` | ``OuroSelect`` | A labelled list of ``OuroSelectOption``s that opens as the system's menu from a box drawn like ``OuroTextField``'s, with a `placeholder` for no choice yet, `description`, `error` and `required`. VoiceOver hears the label, the choice (or "No selection") and the hint. |
 | `Tabs` | ``OuroTabs`` | Tabs that switch the panel beneath in place, a line sliding to the selected one, 44 points to touch, arrows, Home and End on a keyboard (skipping disabled tabs). VoiceOver finds a tab bar of selectable tabs that say their place ("Tab 2 of 3"). |
 | `Ring` | ``OuroRing`` | **A preview.** Things round a centre, turned until one clicks into place at the top, by core's [Turn](https://github.com/ourostack/ouro-ui-core/blob/main/standard/hx/turn.md) rule: drag it, flick it, or tap a thing. An option can show a `mark`, such as a letter or an emoji, for its name. An app with a wheel of its own look draws each thing itself and sets the `diameter`; `hideLabel` leaves the label to VoiceOver. A selection tick for each thing that passes the top, no coast under Reduce Motion, the arrow keys, Home and End. The middle turns nothing. VoiceOver hears one adjustable control, with its label and the chosen thing or "No selection". |
+| `ReactionRing` | ``OuroReactionRing`` | **A preview.** A round button that opens a ring of ``OuroReactionRingItem``s beside it, over the page, with the app's own art in the middle. The button becomes the close button. More than ten reactions, or a window too small for the disc, wrap on a panel that scrolls. Pressing one tells the app once and shuts the ring; Escape or a press outside only shuts it. Focus goes to the person's own reaction, stays inside, and comes back to the button. |
 | `Sidebar` | ``OuroSidebar`` | The column of links down the side of an app, in sections, the current page marked with a fill and a bar at the start edge (distinct from hover and press), badges read after the label ("Inbox, 12"), one level of nested items, and a collapse to a rail of icons. 44 points to touch; VoiceOver hears "Current page". |
 | `ConversationList` | ``OuroConversationList`` | Conversations to choose from: avatar, title, time and a line of the latest message, an unread dot and bold title, a draft, sections that open and close, the open row marked. Up, Down, Home and End move between rows. VoiceOver hears "Ana Lind, unread, 9:41 AM, Lunch?". |
 | `Message` | ``OuroMessage`` | One message: the person's own at the end in the primary colour, a reply at the start on the page with its avatar, a centred system note. `streaming` pulses three dots (a still ellipsis under Reduce Motion); `.pending` shows a clock once a send takes a second, `.failed` says "Not sent" with Retry, Edit and Delete, `.unconfirmed` says it may not have been sent, with no Retry; text and edges land on whole pixels; mirrors in right-to-left. |
@@ -363,6 +364,9 @@ Radii elsewhere come from the theme (``OuroTheme/radius(_:)``).
 - ``OuroReaction``
 - ``OuroReactionBarPalette``
 - ``OuroReactionBarMetrics``
+- ``OuroReactionRing``
+- ``OuroReactionRingItem``
+- ``OuroReactionRingMetrics``
 - ``OuroMarkdown``
 - ``OuroMarkdownPalette``
 - ``OuroTable``

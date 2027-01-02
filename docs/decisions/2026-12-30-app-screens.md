@@ -20,6 +20,7 @@ Core decided that [an app's own screens use the composed tree, with their own co
 10. **A reader's row is kept in place by its id.** SwiftUI's own scroll anchoring holds an offset or an edge, so rows that come in above push what is being read down. The page compares where each row was and is, and scrolls by the difference in the same frame. It needs the real height of every row, so the page isn't lazy.
 11. **Two places differ from web.** On iPhone and iPad the refresh button shows only when there is a pointer, because a pull is how people refresh there. A title too long for the bar becomes the first line of the page, so it is never cut off.
 12. **An app sets its own light or dark with `ouroColorScheme`.** `preferredColorScheme` makes SwiftUI's hosting controller answer for the status bar without asking the page's navigation controller, so a brown bar in light mode had a black clock. [A probe](https://github.com/ourostack/ouro-ui-apple/actions/runs/53267414898) tried seven ways around it. Only changing that controller's class while the app runs worked everywhere, and a library shouldn't do that to SwiftUI. `ouroColorScheme` sets the style on the window instead, where the clock follows the page. An app that keeps `preferredColorScheme` gets a clock that follows its scheme.
+13. **`Screen.ReactionRing` is `OuroReactionRing`,** which opens in the app's own window, over everything in it, so that a press outside it never reaches the page. It is `OuroReactionRingItem`s inside, because `OuroReaction` was already the type for a message's reactions.
 
 **Left out:** `Screen.AgentCard` and the other parts, which come one at a time from core's specs.
 
@@ -29,6 +30,7 @@ Core decided that [an app's own screens use the composed tree, with their own co
 - `ScreenRunTests` covers what a list of cases can't: events that wait, trees published meanwhile, an answer that can't be drawn.
 - `ScreenButtonReplayTests` presses the real button in a Mac window by click, Space and assistive press. It also taps twice on a button the first tap turns off, and on "Delete 3 photos" just before it says five. The rows of `item.spec.json` are tabbed through and clicked the same way.
 - `PageTests` adds rows above somebody halfway down a real scroll view and measures that nothing moved. `PageReplayTests` refreshes by click, Space, Command-R and assistive press in a Mac window, and the gallery's tests by touch and Command-R on an iPhone. Each asks once.
+- `ScreenReactionReplayTests` opens the real ring in a Mac window and presses a reaction by click, Space, Return and assistive press. It follows focus in, round and back out.
 - The gallery's `screen` and `page` pages go through the accessibility audit in light, dark and the largest text, `page` with and without a colour of its own.
 
 ## Prior art

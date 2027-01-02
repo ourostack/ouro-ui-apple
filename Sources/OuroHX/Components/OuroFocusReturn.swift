@@ -15,6 +15,9 @@ import AppKit
 /// ``enter()`` as the panel appears, and ``edges`` keep Tab inside it. A sheet is its own window there, and AppKit gives
 /// each window its own focus.
 @MainActor final class OuroFocusReturn {
+    /// The rings that were open, or just shut, as this surface opened. What had focus in one goes when it shuts.
+    private var rings: [OuroReactionRingButton] = []
+
     #if canImport(UIKit)
     private var opener: NSObject?
     private var label: String?
@@ -39,7 +42,9 @@ import AppKit
 
     /// Remembers the element VoiceOver is on, or else the one Switch Control is on, with its name, where it is and its
     /// window. Without either running, there is nothing to remember.
-    func remember() {
+    /// A ring gives focus back to its own button.
+    func remember(forRing: Bool = false) {
+        rings = forRing ? [] : OuroOpenSurface.ringButtons
         #if canImport(UIKit)
         let focused = UIAccessibility.focusedElement(using: .notificationVoiceOver)
             ?? UIAccessibility.focusedElement(using: .notificationSwitchControl)
@@ -60,19 +65,36 @@ import AppKit
 
     /// Moves VoiceOver and Switch Control back to what ``remember()`` found, and forgets it.
     func restore() {
+        let rings = rings
+        self.rings = []
         #if canImport(UIKit)
-        guard let opener else { return }
+        let opener = self.opener
         self.opener = nil
+        // With a keyboard alone nothing was remembered, and the ring still knows its button.
+        if let ring = rings.last(where: { window == nil || $0.window === window }), opener.map({ Self.holds($0, in: window) }) != true {
+            // SwiftUI is still drawing the page back.
+            DispatchQueue.main.async { ring.takeBack() }
+            return
+        }
+        guard let opener else { return }
         let target = window.flatMap { Self.element(in: $0, for: opener, label: label, frame: frame) } ?? opener
         UIAccessibility.post(notification: .layoutChanged, argument: target)
         #elseif os(macOS)
         // Only when focus went with the panel: an app that moved it on purpose keeps it where it put it.
-        guard let window, let opener else { return }
+        guard let window else { return }
+        let opener = self.opener
+        let gone = opener == nil || opener === window || (opener as? NSView).map { $0.window !== window || $0 === window.contentView } == true
         focused.removeAllObjects()
         let now = Self.focused(in: window)
         // A view around the opener, such as the window's own, is no control.
         let around = (now as? NSView).map { (opener as? NSView)?.isDescendant(of: $0) == true } ?? false
         guard now === leaving || now === window || now === window.contentView || around || (now as? OuroFocusEdges.Edge)?.edges === edges else { return }
+        if gone, let ring = rings.last(where: { $0.window === window }) {
+            // SwiftUI is still drawing the page back.
+            DispatchQueue.main.async { ring.takeBack() }
+            return
+        }
+        guard let opener else { return }
         window.makeFirstResponder(opener)
         // AppKit selects all of a text field's text as it gives it focus, and the next key would replace it (#821).
         if let place = places.object(forKey: opener), let editor = Self.fieldEditor(in: window), editor.delegate === opener {
@@ -104,6 +126,12 @@ import AppKit
         }
     }
 
+    /// A panel that takes the keyboard's focus by itself has opened in `window`.
+    func opened(in window: NSWindow) {
+        self.window = window
+        if let opener, Self.focused(in: window) === opener { rememberPlace(in: window) }
+    }
+
     /// What has the keyboard's focus in `window`: for a text field being edited, the field and not the editor AppKit lends it.
     static func focused(in window: NSWindow) -> NSResponder? {
         if let editor = fieldEditor(in: window) { return editor.delegate as? NSResponder }
@@ -122,6 +150,38 @@ import AppKit
     #endif
 
     #if canImport(UIKit)
+    /// A disabled opener cannot take focus: use the next control in reading order, or the preceding one at the end. For
+    /// an opener that has gone, use the nearest.
+    static func advance(in window: UIWindow, from label: String, frame: CGRect) {
+        var elements: [NSObject] = []
+        collect(window, depth: 0, into: &elements)
+        let named = elements.indices.filter { elements[$0].accessibilityLabel == label }
+        func nearer(_ a: Int, _ b: Int) -> Bool {
+            let a = elements[a].accessibilityFrame, b = elements[b].accessibilityFrame
+            return hypot(a.midX - frame.midX, a.midY - frame.midY) < hypot(b.midX - frame.midX, b.midY - frame.midY)
+        }
+        func usable(_ element: NSObject) -> Bool {
+            let traits = element.accessibilityTraits
+            guard !traits.contains(.notEnabled) else { return false }
+            let controls: UIAccessibilityTraits = [.button, .link, .adjustable, .searchField, .keyboardKey]
+            return !traits.intersection(controls).isEmpty || traits.intersection([.staticText, .image, .header]).isEmpty
+        }
+        guard let index = named.min(by: nearer) else {
+            guard let nearest = elements.indices.filter({ usable(elements[$0]) }).min(by: nearer) else { return }
+            return UIAccessibility.post(notification: .layoutChanged, argument: elements[nearest])
+        }
+        let target = elements.dropFirst(index + 1).first(where: usable)
+            ?? elements.prefix(index).reversed().first(where: usable)
+        UIAccessibility.post(notification: .layoutChanged, argument: target)
+    }
+
+    private static func holds(_ element: NSObject, in window: UIWindow?) -> Bool {
+        guard let window else { return false }
+        var elements: [NSObject] = []
+        collect(window, depth: 0, into: &elements)
+        return elements.contains { $0 === element }
+    }
+
     /// The element in `window` to give focus back to: the opener, while the window's tree still holds it; else the
     /// element with the opener's name nearest where it was (SwiftUI can rebuild an element when the screen around it
     /// changes, as when a confirmed action adds a line beside its button); else the element nearest where it was, which

@@ -93,6 +93,14 @@ extension OuroScreenCatalog {
                     }
                 }
             }
+            if let contentOnly = part?.contentOnly {
+                for (index, child) in children.enumerated() {
+                    guard let id = child.object?["id"]?.string, !placed.contains(bytes(id)),
+                          child.object?["component"]?.string.map(bytes) != bytes(contentOnly) else { continue }
+                    let slots = part?.slots.isEmpty == false ? ", or name it in \(part!.slots.joined(separator: " or "))" : ""
+                    fail("\(at)/children/\(index)", "\(name) is made of \(contentOnly), and \(A2UIJSON.string(id).serialized) isn't one. Fix: make it one\(slots).")
+                }
+            }
             // An event names one of these, so each is there once, as a child's id is.
             for field in part?.events.flatMap(\.fields) ?? [] {
                 guard let key = field.names, key != "children", let list = props[key]?.array else { continue }

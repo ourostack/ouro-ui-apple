@@ -85,7 +85,7 @@ public enum OuroReactionBarMetrics {
     }
 }
 
-private struct OuroReactionFlow: Layout {
+struct OuroReactionFlow: Layout {
     var spacing: CGFloat
     var scale: CGFloat
 

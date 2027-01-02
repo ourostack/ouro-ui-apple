@@ -1,0 +1,153 @@
+{
+  "$schema": "./component.schema.json",
+  "name": "reaction",
+  "version": "1.0.0",
+  "summary": "One reaction a person can give: an emoji they press to send it, or press again to take back.",
+  "role": "control",
+  "properties": [
+    {
+      "name": "label",
+      "type": "string",
+      "required": true,
+      "description": "What it is, in words, such as \"Raised hands\". It's only spoken, because the emoji is what shows."
+    },
+    {
+      "name": "emoji",
+      "type": "string",
+      "required": true,
+      "description": "The one emoji on it."
+    },
+    {
+      "name": "mine",
+      "type": "boolean",
+      "default": false,
+      "description": "The person has reacted this way, so a press takes it back."
+    },
+    {
+      "name": "disabled",
+      "type": "boolean",
+      "default": false,
+      "description": "Can't be pressed, and says so to assistive technology."
+    }
+  ],
+  "slots": [],
+  "events": [
+    {
+      "name": "press",
+      "description": "A person pressed it. The app sends it or takes it back, and gives a new mine."
+    }
+  ],
+  "states": [
+    {
+      "name": "rest",
+      "description": "The emoji alone; the person's own has a round accent fill behind it."
+    },
+    {
+      "name": "pressed",
+      "description": "The platform's own press feedback; with Reduce Motion, only the fill changes."
+    },
+    {
+      "name": "focused",
+      "description": "The platform's focus ring."
+    },
+    {
+      "name": "disabled",
+      "description": "Faded, and doesn't respond."
+    }
+  ],
+  "tokens": {
+    "mineFill": "accent",
+    "focus": "ring"
+  },
+  "metrics": {
+    "target": 50,
+    "emoji": 30
+  },
+  "claims": [
+    "contrast.text",
+    "focus.order",
+    "keyboard.operable",
+    "motion.reduced",
+    "name.spoken",
+    "name.well-formed",
+    "target.touch",
+    "text.reflows",
+    "theme.same-tree"
+  ],
+  "accessibility": {
+    "name": "Its label. The emoji is hidden from assistive technology.",
+    "keyboard": "A tab stop; Space or Enter presses it.",
+    "web": "A button with aria-pressed, named by its label.",
+    "apple": "A button named by its label, with the selected trait when it is the person's.",
+    "windows": "UI Automation ControlType.Button with the Toggle pattern (On, Off), named by its label.",
+    "android": "A toggleable node with Role.Checkbox's on or off state and a click action, named by its label."
+  },
+  "cases": [
+    {
+      "id": "rest",
+      "props": {
+        "label": "Raised hands",
+        "emoji": "🙌"
+      },
+      "person": "A 🙌 on nothing.",
+      "agent": {
+        "role": "button",
+        "name": "Raised hands"
+      },
+      "focusOrder": [
+        {
+          "role": "button",
+          "name": "Raised hands"
+        }
+      ]
+    },
+    {
+      "id": "mine",
+      "props": {
+        "label": "Raised hands",
+        "emoji": "🙌",
+        "mine": true
+      },
+      "person": "A 🙌 on a round accent fill.",
+      "agent": {
+        "role": "button",
+        "name": "Raised hands"
+      },
+      "focusOrder": [
+        {
+          "role": "button",
+          "name": "Raised hands"
+        }
+      ]
+    },
+    {
+      "id": "disabled",
+      "props": {
+        "label": "Raised hands",
+        "emoji": "🙌",
+        "disabled": true
+      },
+      "person": "A faded 🙌 that doesn't respond.",
+      "agent": {
+        "role": "button",
+        "name": "Raised hands",
+        "focusable": false
+      },
+      "focusOrder": []
+    }
+  ],
+  "platforms": {
+    "web": {
+      "type": "Reaction (not yet built)"
+    },
+    "apple": {
+      "type": "OuroReaction"
+    },
+    "windows": {
+      "type": "Ouro.UI.Windows.OuroReaction (not yet built)"
+    },
+    "android": {
+      "type": "bot.ouro.ui.hx.OuroReaction (not yet built)"
+    }
+  }
+}

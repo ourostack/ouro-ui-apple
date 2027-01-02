@@ -7,12 +7,14 @@ import AppKit
 
 /// A sheet or a dialog while it is open, so Escape closes the one on top (#822). SwiftUI gives Escape to one of the open
 /// surfaces' shortcuts, and that can be one underneath: whichever hears it calls ``escape()``, which closes the surface
-/// opened last in the same window.
+/// drawn over the others in the same window, and of those in one layer the one opened last.
 @MainActor final class OuroOpenSurface {
     #if canImport(UIKit)
     typealias PlatformView = UIView
+    typealias PlatformWindow = UIWindow
     #elseif os(macOS)
     typealias PlatformView = NSView
+    typealias PlatformWindow = NSWindow
     #endif
 
     private static let all = NSHashTable<OuroOpenSurface>.weakObjects()
@@ -20,24 +22,60 @@ import AppKit
 
     fileprivate weak var view: PlatformView?
     private var order: Int?
+    /// Drawn over the whole page, dialogs included, as an open reaction ring is.
+    var overPage = false
     /// Closes this surface for a person. Set each time the surface is drawn, so it runs what the app gave last.
     var close: () -> Void = {}
+    /// Takes the keyboard's focus and VoiceOver into this surface.
+    var enter: () -> Void = {}
+    /// The button of an open ring.
+    var button: OuroReactionRingButton?
+    /// Set until a ring that shuts is drawn shut, so a dialog its press opens still finds it.
+    private var ringOrder: Int?
+
+    /// The buttons of the rings that are open, or just shut, in every window: the one on top last.
+    static var ringButtons: [OuroReactionRingButton] {
+        all.allObjects.filter { $0.ringOrder != nil }.sorted { ($0.ringOrder ?? 0) < ($1.ringOrder ?? 0) }.compactMap(\.button)
+    }
 
     /// Puts it on top, unless it is open already: a view can appear again, as after a full-screen cover, without opening.
     func open() {
         guard order == nil else { return }
         Self.opened += 1
         order = Self.opened
+        if overPage { ringOrder = order }
         Self.all.add(self)
     }
 
-    func closed() { order = nil }
+    func closed() {
+        order = nil
+        DispatchQueue.main.async { [self] in if order == nil { ringOrder = nil } }
+    }
+
+    /// What still covers the button that opened this surface, now that it shuts in `window`: a surface opened after it, or
+    /// one over the whole page.
+    func covering(in window: PlatformWindow?) -> OuroOpenSurface? {
+        guard let window, let order else { return nil }
+        let top = Self.all.allObjects.filter { $0 !== self && $0.order != nil && $0.view?.window === window }
+            .max { ($0.layer, $0.order ?? 0) < ($1.layer, $1.order ?? 0) }
+        return top.flatMap { ($0.order ?? 0) > order || $0.overPage ? $0 : nil }
+    }
+
+    private var layer: Int {
+        #if canImport(UIKit)
+        // The page, an open ring and each system sheet are the window's own subviews, back to front.
+        guard let window = view?.window else { return 0 }
+        return window.subviews.firstIndex { view?.isDescendant(of: $0) == true } ?? 0
+        #else
+        return overPage ? 1 : 0
+        #endif
+    }
 
     /// Closes what is on top in this surface's window: this surface, or the one opened over it.
     func escape() {
         // A surface that went with the view around it is in no window.
         let top = view?.window.flatMap { window in
-            Self.all.allObjects.filter { $0.order != nil && $0.view?.window === window }.max { ($0.order ?? 0) < ($1.order ?? 0) }
+            Self.all.allObjects.filter { $0.order != nil && $0.view?.window === window }.max { ($0.layer, $0.order ?? 0) < ($1.layer, $1.order ?? 0) }
         }
         if let top, top !== self { top.close() } else { close() }
     }

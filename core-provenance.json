@@ -257,6 +257,14 @@
         "from": "standard/hx/components/dialog.spec.json",
         "sha256": "b271a2c04b15a7feaf36e252c427b954416e05a2ab9c0b2f71eeba6110f68c6b"
       },
+      "Tests/OuroHXTests/Specs/reaction-ring.spec.json": {
+        "from": "standard/hx/components/reaction-ring.spec.json",
+        "sha256": "aafdd1f3e226e6a022c450cf4fa7ea214994a1aad40db54e0a50a771101c4a3a"
+      },
+      "Tests/OuroHXTests/Specs/reaction.spec.json": {
+        "from": "standard/hx/components/reaction.spec.json",
+        "sha256": "8de44c63c6de56e58db4df1fb640139507317db6d2da381c8e7b527357681d35"
+      },
       "Tests/OuroHXTests/Specs/select.spec.json": {
         "from": "standard/hx/components/select.spec.json",
         "sha256": "92eaa47ebc3fbe275b77a1e3a8505fdaac346a0e342b4bb18ae59e6775b6742f"

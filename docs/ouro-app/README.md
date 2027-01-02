@@ -230,7 +230,9 @@ ComposedNode(id: "home", component: "Stack", props: [:], children: [
 ])
 ```
 
-`exact` means a press counts only while the button still says what the person pressed. `Screen.Button` and `Screen.Item`, a row, are the parts of Ouro's a person can press so far. A row's `media` and `actions` name the children that go before and after its words, and the rest go under them.
+`exact` means a press counts only while the button still says what the person pressed. `Screen.Button`, `Screen.Item`, a row, and `Screen.ReactionRing` are the parts of Ouro's a person can press so far. A row's `media` and `actions` name the children that go before and after its words, and the rest go under them.
+
+`Screen.ReactionRing` is a round button that opens a ring of `Screen.Reaction`s. A press on one comes back as `press` with that reaction's id, and the ring shuts itself. `centre` names the child that only shows in the middle.
 
 `Screen.Page` is a whole page and the root of its tree. It brings its own bar, so draw it where no `NavigationStack` is around it. With `refresh`, a person can pull it down, press Command-R or use the action VoiceOver offers, and your code gets one event. The spinner stays until that event is answered and `refreshing` is false.
 

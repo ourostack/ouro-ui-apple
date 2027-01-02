@@ -57,6 +57,9 @@ import Testing
             _ = OuroMessageList("", jumpLabel: "↓") { EmptyView() }
             _ = OuroReaction(key: "👍", emoji: "👍")
             _ = OuroReactionBar(reactions: [], label: "", moreLabel: "+", onReact: { _ in }, onMore: {})
+            _ = OuroReactionRing("", reactions: [], center: { EmptyView() }, onPress: { _ in })
+            _ = OuroReactionRing("React", closeLabel: "×", reactions: [], center: { EmptyView() }, onPress: { _ in })
+            _ = OuroReactionRingItem(id: "reaction", label: "×", emoji: "🙌", mine: false, disabled: false)
             _ = OuroComposer("", text: .constant(""), onSend: { _ in })
             _ = OuroAvatar(name: "🦊")
             _ = OuroTableColumn<Dish>("#", sortable: true) { _ in "" }
@@ -78,7 +81,9 @@ import Testing
             #"OuroSidebarSection's label """#, #"OuroSidebar's label """#, #"OuroItem's title "…""#, #"OuroPage's title "…""#, #"OuroItemGroup's label """#,
             #"OuroConversation's title "🎉""#, #"OuroConversationSection's title """#, #"OuroConversationList's label """#,
             #"OuroMessageList's label """#, #"OuroMessageList's jumpLabel "↓""#, #"OuroReaction's name "👍""#,
-            #"OuroReactionBar's label """#, #"OuroReactionBar's moreLabel "+""#, #"OuroComposer's label """#,
+            #"OuroReactionBar's label """#, #"OuroReactionBar's moreLabel "+""#,
+            #"OuroReactionRing's label """#, #"OuroReactionRing's closeLabel "×""#, #"OuroReactionRingItem's label "×""#,
+            #"OuroComposer's label """#,
             #"OuroAvatar's spoken name "🦊""#, ##"OuroTableColumn's header "#""##, #"OuroTable's caption """#,
             #"OuroSkeleton's label """#, #"OuroSpinner's label "…""#, #"OuroProgress's label """#,
             #"OuroSyncStatus's retry label "↻""#, #"OuroCard's title "⭐""#,
@@ -93,6 +98,9 @@ import Testing
         ])
         #expect(heard { _ = OuroItemGroup(" ") { EmptyView() } } == [
             #"OuroItemGroup's label " " is empty, so a screen reader says only what kind of thing it is. Fix: the words a person sees on it, or a few words saying what it does."#,
+        ])
+        #expect(heard { _ = OuroReactionRing("React", closeLabel: "×", reactions: [], center: { EmptyView() }, onPress: { _ in }) } == [
+            #"OuroReactionRing's closeLabel "×" holds no letter or number, so a screen reader reads out symbols and a person using voice control has nothing to say. Fix: words, such as "Close" for ×."#,
         ])
     }
 

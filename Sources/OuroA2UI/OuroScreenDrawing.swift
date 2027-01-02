@@ -22,6 +22,7 @@ package struct OuroScreenDrawing: View {
     @AccessibilityFocusState private var spoken: [UInt8]?
     @State private var focusMemory = OuroScreenFocusMemory()
     @State private var spokenMemory = OuroScreenFocusMemory()
+    @State private var rings = OuroScreenRings()
 
     package init(tree: ComposedNode, components: [String: OuroScreenComponent], focus: OuroScreenFocus? = nil,
                  send: @escaping @MainActor (OuroScreenEvent) -> Void) {
@@ -36,10 +37,11 @@ package struct OuroScreenDrawing: View {
     }
 
     package var body: some View {
-        OuroScreenNodeView(node: tree, pen: pen, focus: $focus, spoken: $spoken)
+        OuroScreenNodeView(node: tree, pen: OuroScreenPen(components: pen.components, answers: pen.answers, send: pen.send, rings: rings), focus: $focus, spoken: $spoken)
             .onChange(of: focus) { _, now in focusMemory.moved(to: now) }
             .onChange(of: spoken) { _, now in spokenMemory.moved(to: now) }
             .onChange(of: tree) { before, now in
+                rings.redrawn(now)
                 focusMemory.redrawn(from: before, to: now) { if focus == nil { focus = $0 } }
                 spokenMemory.redrawn(from: before, to: now) { if spoken == nil { spoken = $0 } }
             }
@@ -60,6 +62,32 @@ struct OuroScreenPen {
     /// Says when an event has been answered. Nil when whoever draws this can't tell.
     let answers: OuroScreenAnswers?
     let send: @MainActor (OuroScreenEvent) -> Void
+    var rings = OuroScreenRings()
+}
+
+/// Which rings are open, by id. A ring that a new tree moves to another parent is a new view to SwiftUI, and its tree's
+/// `open` counts only the first time it shows.
+@MainActor final class OuroScreenRings {
+    var open: [[UInt8]: Bool] = [:]
+    private var places: [[UInt8]: OuroReactionRingPlace] = [:]
+
+    nonisolated init() {}
+
+    /// Where the person is in a ring, kept while its id is in the tree.
+    func place(_ id: [UInt8]) -> OuroReactionRingPlace {
+        if let place = places[id] { return place }
+        let place = OuroReactionRingPlace()
+        places[id] = place
+        return place
+    }
+
+    func redrawn(_ tree: ComposedNode) {
+        guard !open.isEmpty else { return }
+        var there = Set<[UInt8]>(), left = [tree]
+        while let node = left.popLast() { there.insert(bytes(node.id)); left += node.children }
+        open = open.filter { there.contains($0.key) }
+        places = places.filter { there.contains($0.key) }
+    }
 }
 
 /// Which part has focus, so one that a new tree makes a new view to SwiftUI, such as by moving it to another parent, gets it
@@ -156,7 +184,14 @@ struct OuroScreenNodeView: View {
     private var shown: some View {
         let children = OuroScreenChildren(nodes: node.children, pen: pen, focus: focus, spoken: spoken)
         return Group {
-            if node.component == "Screen.Button" {
+            if node.component == "Screen.ReactionRing" {
+                OuroScreenReactionRingView(node: node, pen: pen, focus: focus, spoken: spoken)
+                    .id(bytes(node.id))
+                    .focused(focus, equals: bytes(node.id))
+                    .accessibilityFocused(spoken, equals: bytes(node.id))
+            } else if node.component == "Screen.Reaction" {
+                EmptyView()
+            } else if node.component == "Screen.Button" {
                 OuroScreenButton(node: node, send: pen.send)
                     .focused(focus, equals: bytes(node.id))
                     .accessibilityFocused(spoken, equals: bytes(node.id))
@@ -175,7 +210,7 @@ extension A2UINode {
     /// Whether it, or something in it, may be there to be pressed. Only the app knows what a part of its own does.
     fileprivate var canTakeTaps: Bool {
         switch component {
-        case "Screen.Button": true
+        case "Screen.Button", "Screen.ReactionRing": true
         case "Screen.Item": props["pressable"] == .bool(true) || children.contains(where: \.canTakeTaps)
         default: component.hasPrefix("App.") || children.contains(where: \.canTakeTaps)
         }
@@ -245,6 +280,56 @@ private struct OuroScreenPage<Content: View>: View {
     @MainActor private func refresh() async {
         let event = OuroScreenEvent(id: node.id, event: "refresh")
         if let answers = pen.answers { await answers.answer(to: node.id) { pen.send(event) } } else { pen.send(event) }
+    }
+}
+
+private struct OuroScreenReactionRingView: View {
+    let node: ComposedNode
+    let pen: OuroScreenPen
+    let focus: FocusState<[UInt8]?>.Binding
+    let spoken: AccessibilityFocusState<[UInt8]?>.Binding
+
+    private var reactions: [OuroReactionRingItem] {
+        node.children.filter { $0.component == "Screen.Reaction" }.map {
+            OuroReactionRingItem(
+                id: $0.id,
+                label: Self.name($0),
+                emoji: $0.text("emoji"),
+                mine: $0.props["mine"] == .bool(true),
+                disabled: $0.props["disabled"] == .bool(true)
+            )
+        }
+    }
+
+    /// What a screen reader speaks. The tree's check has read the one it gives.
+    private static func name(_ node: ComposedNode) -> String { node.props["@label"]?.string ?? node.text("label") }
+
+    @ViewBuilder private var center: some View {
+        if let id = node.props["centre"]?.string,
+           let child = node.children.first(where: { bytes($0.id) == bytes(id) }) {
+            OuroScreenNodeView(node: child, pen: pen, focus: focus, spoken: spoken)
+        } else {
+            EmptyView()
+        }
+    }
+
+    var body: some View {
+        OuroReactionRing(
+            Self.name(node),
+            closeLabel: node.props["closeLabel"]?.string ?? "Close",
+            open: pen.rings.open[bytes(node.id)] ?? (node.props["open"] == .bool(true)),
+            disabled: node.props["disabled"] == .bool(true),
+            reactions: reactions,
+            onOpenChange: { pen.rings.open[bytes(node.id)] = $0 },
+            center: { center },
+            onPress: { pen.send(OuroScreenEvent(id: $0, event: "press", origin: .ofButtonAction())) }
+        )
+        .keepingPlace(in: pen.rings.place(bytes(node.id)))
+        .onAssistivePress { pen.send(OuroScreenEvent(id: $0, event: "press", origin: .assistiveTechnology)) }
+        .onAppear {
+            let id = bytes(node.id)
+            if pen.rings.open[id] == nil { pen.rings.open[id] = node.props["open"] == .bool(true) && node.props["disabled"] != .bool(true) }
+        }
     }
 }
 

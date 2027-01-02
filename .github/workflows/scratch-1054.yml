@@ -1,0 +1,26 @@
+name: "Scratch: how two pictures of one text field differ (#1054)"
+on: { push: { branches: ["scratch/text-field-pixels-1054-before"] } }
+permissions: { contents: read }
+concurrency: { group: scratch-1054-before, cancel-in-progress: true }
+jobs:
+  probe:
+    runs-on: macos-latest
+    timeout-minutes: 110
+    strategy:
+      fail-fast: false
+      matrix: { code: [before] }
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - run: sw_vers; xcodebuild -version
+      - run: swift build --build-tests 2>&1 | tail -30; exit ${PIPESTATUS[0]}
+      - name: Alone
+        run: PROBE_SECONDS=20 PROBE_OUT=$RUNNER_TEMP/out/alone swift test --skip-build --filter ZProbeTemp 2>&1 | grep -E "PROBE|✘|Test run with" || true
+      - name: Whole package
+        run: |
+          for r in 1 2 3 4 5 6; do
+            PROBE_SECONDS=$([ $((r % 2)) = 1 ] && echo 330) PROBE_OUT=$RUNNER_TEMP/out/run$r swift test --skip-build --skip ComponentSnapshotTests 2>&1 | grep -E "PROBE|✘ Test|Test run with" || true
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "probe-${{ matrix.code }}", path: "${{ runner.temp }}/out", retention-days: 7, if-no-files-found: ignore }

@@ -80,8 +80,9 @@ import AppKit
         forget()
         for case let window as NSWindow in other.focused.keyEnumerator() {
             focused.setObject(other.focused.object(forKey: window), forKey: window)
-            frames.setObject(other.frames.object(forKey: window), forKey: window)
         }
+        // Apart from those: a window whose opener has gone is no longer in them, and then its place is all there is.
+        for case let window as NSWindow in other.frames.keyEnumerator() { frames.setObject(other.frames.object(forKey: window), forKey: window) }
         for case let field as NSResponder in other.places.keyEnumerator() { places.setObject(other.places.object(forKey: field), forKey: field) }
         // The window of a panel that is there already; one that is opening finds its own in `enter()`.
         window = edges.content?.window
@@ -117,7 +118,11 @@ import AppKit
 
     #if os(macOS)
     /// Notes what had focus as the panel starts to close.
-    func leave() { leaving = window.flatMap(Self.focused(in:)) }
+    func leave() {
+        // One that was only ever under another never had `enter()` find its window.
+        window = window ?? edges.content?.window
+        leaving = window.flatMap(Self.focused(in:))
+    }
 
     /// Moves the keyboard's focus into the panel, to its first stop, unless something in the panel took it already. Tries
     /// for a second: AppKit can't focus a control the panel is still bringing in.

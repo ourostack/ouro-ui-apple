@@ -239,6 +239,79 @@ extension ReplayKitTests {
         await window.close()
     }
 
+    @Test(.enabled(if: ReplayWindow.keyboardNavigation)) func oneThatOpensAsAnotherGoesGivesFocusBackToTheSamePlace() async throws {
+        let one = Self.press("one", "One"), two = Self.press("two", "Two"), three = Self.press("three", "Three")
+        let failed = Self.question("failed", ["title": .string("It didn't delete"), "confirmLabel": .string("Try again"), "cancelLabel": .string("Leave it")])
+        let app = Asking(Self.list(one, two, three)), window = try await ask(app)
+        _ = try await atRest("Two", in: window)
+        window.window.makeFirstResponder(nil)
+        try window.key("Tab")
+        try await focused("One", in: window)
+        try window.key("Tab")
+        try await focused("Two", in: window)
+        app.tree = Self.list(one, two, three, Self.question())
+        try await focused("Cancel", in: window)
+        app.tree = Self.list(one, two, three)
+        try await Task.sleep(for: .milliseconds(60))
+        app.tree = Self.list(one, two, three, failed)
+        try await focused("Leave it", in: window)
+        app.tree = Self.list(one, two, three)
+        try await gone("Leave it", in: window)
+        try await focused("Two", in: window)
+        // Two that open together, and go together.
+        app.tree = Self.list(one, two, three, Self.question(), failed)
+        try await focused("Leave it", in: window)
+        app.tree = Self.list(one, two, three)
+        try await gone("Leave it", in: window)
+        try await focused("Two", in: window)
+        await window.close()
+    }
+
+    @Test func oneThatWasUnderAnotherIsSaidOnceItIsOnTop() async throws {
+        var said: [String] = []
+        OuroAnnounce.heard = { said.append($0) }
+        defer { OuroAnnounce.heard = nil }
+        let under = Self.question("sure", ["description": .string("This can't be undone.")])
+        let app = Asking(Self.list(under, Self.question("leave", ["title": .string("Leave?"), "confirmLabel": .string("Leave")]))), window = try await ask(app)
+        _ = try await atRest("Leave", in: window)
+        #expect(said == ["Leave?"])
+        said = []
+        app.tree = Self.list(under)
+        _ = try await atRest("Delete", in: window)
+        #expect(said == ["Delete recipe?", "This can't be undone."])
+        await window.close()
+    }
+
+    /// Nothing pressed in it would count while the app's own part covers the screen.
+    @Test func aQuestionWaitsForThePartThatCoversIt() async throws {
+        let parts = try A2UIJSON.parse(Data(#"{"App.Note":{"description":"A note over the screen.","props":{"title":{"description":"What it says.","type":{"kind":"string"},"required":true}},"namedBy":"title","covers":true,"events":{"close":{"description":"It was closed."}}}}"#.utf8))
+        let note = ComposedNode(id: "note", component: "App.Note", props: ["title": .string("Saved for later")])
+        let app = Asking(Self.list(Self.question(), note)) { $0.id == "note" ? Self.list(Self.question()) : nil }
+        let catalog = try OuroScreenCatalog(parts: parts)
+        let drawn = ["App.Note": OuroScreenComponent { part in Button("Close the note") { part.emit("close") } }]
+        try await ReplayWindow.runEvents()
+        let window = ReplayWindow(CoveredView(app: app, catalog: catalog, components: drawn).frame(width: Self.size.width, height: Self.size.height).ouroTheme(.pearl), size: Self.size)
+        _ = try await atRest("Close the note", in: window)
+        #expect(!window.nodes.contains { $0.name == "Delete" })
+        try await click("Close the note", in: window)
+        try await click("Delete", in: window)
+        try await until("the app never heard yes: \(app.problems)") { app.heard == ["close note", "confirm sure"] }
+        await window.close()
+    }
+
+    private struct CoveredView: View {
+        let app: Asking
+        let catalog: OuroScreenCatalog
+        let components: [String: OuroScreenComponent]
+        var body: some View {
+            OuroScreen(app.tree, catalog: catalog, components: components) { event in
+                app.heard.append("\(event.event) \(event.id)")
+                if let next = app.next(event) { app.tree = next }
+                return app.tree
+            } onProblems: { app.problems += $0 }
+        }
+    }
+
     /// However small the app draws the screen, the question covers the window and both its buttons can be pressed.
     @Test func aQuestionOverASmallScreenCoversTheWindow() async throws {
         let app = Asking(Self.list(Self.press("one", "One"), Self.question("sure", ["description": .string("This can't be undone.")]))), window = try await ask(app, margin: 180)

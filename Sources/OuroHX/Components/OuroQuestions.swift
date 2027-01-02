@@ -39,19 +39,23 @@ package struct OuroQuestion: Equatable, Identifiable {
 
 extension View {
     /// Asks `questions` over this view, the last on top. An answer is only told: a question stays until it isn't in the list.
-    package func ouroQuestions(_ questions: [OuroQuestion], answered: @escaping @MainActor ([UInt8], OuroQuestion.Answer, OuroQuestion.Press) -> Void) -> some View {
-        modifier(OuroQuestionsPresenter(questions: questions, answered: answered))
+    /// `landings` counts the times the app itself has moved focus, which then stays there when a question has gone.
+    package func ouroQuestions(_ questions: [OuroQuestion], landings: Int, answered: @escaping @MainActor ([UInt8], OuroQuestion.Answer, OuroQuestion.Press) -> Void) -> some View {
+        modifier(OuroQuestionsPresenter(questions: questions, landings: landings, answered: answered))
     }
 }
 
 private struct OuroQuestionsPresenter: ViewModifier {
     let questions: [OuroQuestion]
+    let landings: Int
     let answered: @MainActor ([UInt8], OuroQuestion.Answer, OuroQuestion.Press) -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var focus = OuroQuestionFocus()
     /// One for them all: which is on top is the screen's to say, not which opened last.
     @State private var surface = OuroOpenSurface()
     @State private var place: OuroQuestionPlace?
+    /// How many times a question has opened on top.
+    @State private var turn = 0
 
     func body(content: Content) -> some View {
         let top = questions.last?.id
@@ -70,8 +74,8 @@ private struct OuroQuestionsPresenter: ViewModifier {
                         .transition(.identity)
                     }
                     ForEach(questions) { question in
-                        OuroQuestionLayer(question: question, isTop: question.id == top, place: place, focusReturn: focus.returning(question.id),
-                                          answered: { answered(question.id, $0, $1) }, escape: { surface.escape() })
+                        OuroQuestionLayer(question: question, isTop: question.id == top, turn: turn, place: place, focusReturn: focus.returning(question.id),
+                                          answered: { if focus.isOpen(question.id) { answered(question.id, $0, $1) } }, escape: { surface.escape() })
                             .transition(.opacity)
                             .onDisappear { focus.gone(question.id) }
                     }
@@ -80,6 +84,10 @@ private struct OuroQuestionsPresenter: ViewModifier {
             }
             // The first change, as the screen appears, has the same questions before and after.
             .onChange(of: questions, initial: true) { before, now in changed(from: before == now ? [] : before, to: now) }
+            #if !os(macOS)
+            // A Mac's focus return sees for itself that focus has moved.
+            .onChange(of: landings) { focus.stays() }
+            #endif
             .transformPreference(OuroDialogOpenKey.self) { [isOpen = top != nil] open in open = open || isOpen }
             .sensoryFeedback(trigger: questions.map(\.id)) { before, now in
                 guard let top = now.last, !before.contains(top), questions.last?.tone == .destructive else { return nil }
@@ -98,10 +106,12 @@ private struct OuroQuestionsPresenter: ViewModifier {
         }
         focus.changed(from: old, to: new)
         guard let top = now.last else { return }
-        if let same = before.first(where: { $0.id == top.id }) {
-            if let words = top.description, words != same.description { OuroAnnounce.post(words, priority: .default) }
-        } else {
-            announce(top)
+        if !old.contains(top.id) { turn += 1 }
+        let words = top.description ?? ""
+        switch focus.said.updateValue(words, forKey: top.id) {
+        case nil: announce(top)
+        case words: break
+        default: if !words.isEmpty { OuroAnnounce.post(words, priority: .default) }
         }
     }
 
@@ -116,7 +126,11 @@ private struct OuroQuestionsPresenter: ViewModifier {
         guard let words = question.description else { return }
         Task {
             try? await Task.sleep(for: .milliseconds(600))
-            if focus.isOpen(question.id) { OuroAnnounce.post(words, priority: .default, queued: true) }
+            if focus.isTop(question.id) {
+                OuroAnnounce.post(words, priority: .default, queued: true)
+            } else {
+                focus.said[question.id] = nil
+            }
         }
         #endif
     }
@@ -125,11 +139,14 @@ private struct OuroQuestionsPresenter: ViewModifier {
 /// Where focus goes back to from each question.
 @MainActor private final class OuroQuestionFocus {
     private var returns: [[UInt8]: OuroFocusReturn] = [:]
-    /// The questions that are on their way out.
-    private var leaving: Set<[UInt8]> = []
+    /// The questions that are on their way out, in the order they left.
+    private var leaving: [[UInt8]] = []
     private var open: [[UInt8]] = []
+    /// The description each open question was last announced with. One that has only been under another isn't here yet.
+    var said: [[UInt8]: String] = [:]
 
     func isOpen(_ id: [UInt8]) -> Bool { open.contains(id) }
+    func isTop(_ id: [UInt8]) -> Bool { open.last == id }
 
     func returning(_ id: [UInt8]) -> OuroFocusReturn {
         if let known = returns[id] { return known }
@@ -145,7 +162,8 @@ private struct OuroQuestionsPresenter: ViewModifier {
         // by something that is still there.
         var last: OuroFocusReturn?
         for (index, id) in old.enumerated() where !new.contains(id) {
-            leaving.insert(id)
+            leaving.append(id)
+            said[id] = nil
             #if os(macOS)
             returning(id).leave()
             #endif
@@ -158,12 +176,21 @@ private struct OuroQuestionsPresenter: ViewModifier {
             }
         }
         for (index, id) in opened.enumerated() {
-            // It came back before it had gone.
-            if leaving.remove(id) != nil { continue }
+            let isBack = leaving.contains(id)
+            leaving.removeAll { $0 == id }
             if let above = new.drop(while: { $0 != id }).first(where: old.contains) {
                 returning(id).take(from: returning(above))
             } else if index == 0 {
-                if let last { returning(id).take(from: last) } else { returning(id).remember() }
+                if let last {
+                    returning(id).take(from: last)
+                } else if isBack {
+                    // It still knows what opened it.
+                } else if let fading = leaving.last {
+                    // Focus is still in that one, or nowhere, and what opened it opened this too.
+                    returning(id).take(from: returning(fading))
+                } else {
+                    returning(id).remember()
+                }
             }
         }
         #if os(macOS)
@@ -171,9 +198,13 @@ private struct OuroQuestionsPresenter: ViewModifier {
         #endif
     }
 
+    /// Leaves focus where the app has just put it.
+    func stays() { leaving.forEach { returning($0).forget() } }
+
     /// Gives focus back once a question is no longer on the screen: to what opened it, or else to the question under it.
     func gone(_ id: [UInt8]) {
-        guard leaving.remove(id) != nil, let gone = returns.removeValue(forKey: id) else { return }
+        guard leaving.contains(id), let gone = returns.removeValue(forKey: id) else { return }
+        leaving.removeAll { $0 == id }
         gone.restore()
         #if os(macOS)
         if let top = open.last { returning(top).enter() }
@@ -184,6 +215,7 @@ private struct OuroQuestionsPresenter: ViewModifier {
 private struct OuroQuestionLayer: View {
     let question: OuroQuestion
     let isTop: Bool
+    let turn: Int
     let place: OuroQuestionPlace?
     let focusReturn: OuroFocusReturn
     let answered: (OuroQuestion.Answer, OuroQuestion.Press) -> Void
@@ -202,7 +234,7 @@ private struct OuroQuestionLayer: View {
             GeometryReader { room in
                 // All of it scrolls when it's taller than its room, so every word and both buttons can be reached.
                 ScrollView {
-                    OuroQuestionPanel(question: question, isTop: isTop, answered: answered, escape: escape)
+                    OuroQuestionPanel(question: question, isTop: isTop, turn: turn, answered: answered, escape: escape)
                         #if os(macOS)
                         .environment(\.ouroFocusEdges, focusReturn.edges)
                         #endif
@@ -229,6 +261,7 @@ private struct OuroQuestionLayer: View {
 private struct OuroQuestionPanel: View {
     let question: OuroQuestion
     let isTop: Bool
+    let turn: Int
     let answered: (OuroQuestion.Answer, OuroQuestion.Press) -> Void
     let escape: () -> Void
     @FocusState private var cancelFocused: Bool
@@ -240,6 +273,8 @@ private struct OuroQuestionPanel: View {
             .onAppear { cancelFocused = isTop }
             #if !os(macOS)
             .onChange(of: isTop) { _, isTop in cancelFocused = isTop }
+            // One that comes back while it's fading out never appears again.
+            .onChange(of: turn) { if isTop { cancelFocused = true } }
             #endif
     }
 

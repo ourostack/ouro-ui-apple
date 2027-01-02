@@ -32,25 +32,67 @@ import Testing
         var lines: [String: [CGRect]] = [:]
         var tiles: [String: CGRect] = [:]
         var cutShort: [String] = []
-        let image: CGImage
+        let picture: Picture
 
         /// A part's lines, or the one box of a tile.
         func boxes(_ id: String) -> [CGRect] { lines[id] ?? tiles[id].map { [$0] } ?? [] }
+    }
 
-        /// The first and last column with something drawn in them, in the row at `y`.
-        func ink(at y: CGFloat) throws -> ClosedRange<Int> {
-            var row = [UInt8](repeating: 0, count: image.width * 4)
-            let context = try #require(CGContext(data: &row, width: image.width, height: 1, bitsPerComponent: 8, bytesPerRow: image.width * 4,
-                                                 space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
-            context.draw(image, in: CGRect(x: 0, y: y.rounded() - CGFloat(image.height) + 1, width: CGFloat(image.width), height: CGFloat(image.height)))
-            let inked = (0..<image.width).filter { row[$0 * 4 + 3] > 0 }
+    /// The page as drawn, two pixels to a point.
+    private struct Picture {
+        static let scale: CGFloat = 2
+        let width: Int, height: Int
+        private let pixels: [UInt8]
+
+        init(_ image: CGImage) throws {
+            (width, height) = (image.width, image.height)
+            var pixels = [UInt8](repeating: 0, count: width * height * 4)
+            let context = try #require(CGContext(data: &pixels, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+                                                 space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+            context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+            self.pixels = pixels
+        }
+
+        /// From where to where something is drawn, in the row at `y`.
+        func ink(at y: CGFloat) throws -> ClosedRange<CGFloat> {
+            let row = Int(y * Self.scale)
+            let inked = (0..<width).filter { pixels[(row * width + $0) * 4 + 3] > 0 }
             let first = try #require(inked.first), last = try #require(inked.last)
-            return first...last
+            return CGFloat(first) / Self.scale...CGFloat(last + 1) / Self.scale
+        }
+
+        /// The top left corner of each mark ``Marks`` painted, by its number.
+        func marks(_ count: Int) -> [Int: CGPoint] {
+            var corners: [Int: (x: Int, y: Int)] = [:]
+            for y in 0..<height {
+                for x in 0..<width {
+                    let at = (y * width + x) * 4
+                    guard pixels[at + 3] == 255, pixels[at + 1] > 247 else { continue }
+                    let number = (Int(pixels[at]) + 8) / 17 * 16 + (Int(pixels[at + 2]) + 8) / 17
+                    guard number < count else { continue }
+                    let corner = corners[number] ?? (x, y)
+                    corners[number] = (min(corner.x, x), min(corner.y, y))
+                }
+            }
+            return corners.mapValues { CGPoint(x: CGFloat($0.x) / Self.scale, y: CGFloat($0.y) / Self.scale) }
+        }
+    }
+
+    /// Paints a mark where each piece of words starts, in a colour that is its number, in place of the words. `Text.LayoutKey` would
+    /// say where they are too, but before version 27 of macOS and iOS it leaves out the words on a button.
+    private struct Marks: TextRenderer {
+        let seen: Seen
+
+        func draw(layout: Text.Layout, in context: inout GraphicsContext) {
+            let number = seen.layouts.count
+            seen.layouts.append(layout)
+            let colour = Color(.sRGB, red: Double(number / 16 * 17) / 255, green: 1, blue: Double(number % 16 * 17) / 255)
+            context.fill(Path(CGRect(x: 0, y: 0, width: 4, height: 4)), with: .color(colour))
         }
     }
 
     private final class Seen {
-        var texts: [(at: CGPoint, layout: Text.Layout)] = []
+        var layouts: [Text.Layout] = []
         var tiles: [String: CGRect] = [:]
     }
 
@@ -67,22 +109,23 @@ import Testing
         }
         let page = OuroScreen(tree, catalog: catalog, components: ["App.Tile": tile]) { _ in tree } onProblems: { problems = $0 }
             .frame(width: width, alignment: .leading)
-            .overlayPreferenceValue(Text.LayoutKey.self) { texts in
-                GeometryReader { place in
-                    let _ = seen.texts = texts.map { (place[$0.origin], $0.layout) }
-                    Color.clear
-                }
-            }
+            .textRenderer(Marks(seen: seen))
             .coordinateSpace(.named("page"))
             .environment(\.dynamicTypeSize, text)
             .environment(\.layoutDirection, direction)
             .ouroTheme(.pearl)
-        var drawn = Drawn(image: try #require(ImageRenderer(content: page).cgImage))
+        let renderer = ImageRenderer(content: page)
+        renderer.scale = Picture.scale
+        var drawn = Drawn(picture: try Picture(#require(renderer.cgImage)))
         #expect(problems.isEmpty, "\(problems)")
         drawn.tiles = seen.tiles
         let worded = Self.worded(tree)
-        try #require(seen.texts.count == worded.count, "\(seen.texts.count) pieces of words for \(worded)")
-        for (part, text) in zip(worded, seen.texts) {
+        try #require(seen.layouts.count < 128)
+        // Down the page, and along a list's row from its bullet.
+        var texts: [(at: CGPoint, layout: Text.Layout)] = drawn.picture.marks(seen.layouts.count).map { ($0.value, seen.layouts[$0.key]) }
+        texts.sort { one, other in abs(one.at.y - other.at.y) < 4 ? one.at.x < other.at.x : one.at.y < other.at.y }
+        try #require(texts.count == worded.count, "\(texts.count) pieces of words for \(worded)")
+        for (part, text) in zip(worded, texts) {
             let first = try #require(text.layout.joined().flatMap(\.characterIndices).min())
             drawn.lines[part.id, default: []] += text.layout.map { Self.box($0, of: part.words, from: first).offsetBy(dx: text.at.x, dy: text.at.y) }
             if text.layout.isTruncated { drawn.cutShort.append(part.id) }
@@ -149,8 +192,8 @@ import Testing
         // A Stack draws nothing, so its words show where it starts.
         for card in c.ids("fills").compactMap({ Self.find($0, in: tree) }) where card.component == "Card" {
             let words = try #require(Self.worded(card).first?.id), line = try #require(drawn.boxes(words).first)
-            let ink = try drawn.ink(at: line.midY)
-            #expect(ink.lowerBound <= 1 && ink.upperBound >= Int(width) - 2, "\(card.id) goes from \(ink)")
+            let ink = try drawn.picture.ink(at: line.midY)
+            #expect(ink.lowerBound <= 1 && ink.upperBound >= width - 1, "\(card.id) goes from \(ink)")
         }
         for id in c.ids("wraps") where !isLargest || Self.scalesText {
             let count = drawn.boxes(id).count

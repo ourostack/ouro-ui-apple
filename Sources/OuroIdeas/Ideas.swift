@@ -63,8 +63,10 @@ public final class Ideas {
     @ObservationIgnored private var colouredVisit: Int?
     var hasColouredIn: Bool { colouredVisit == visit }
     func colouredIn(on visit: Int) { colouredVisit = visit }
-    public private(set) var failure: Failure? { didSet { if failure == nil { refusal = nil } } }
-    /// Why the service said no, when it did.
+    public var failure: Failure? { missed ?? (paper.problem == nil ? nil : .send) }
+    /// What didn't go through for an idea or for "Take them back". What didn't send belongs to its paper.
+    private var missed: Failure? { didSet { if missed == nil { refusal = nil } } }
+    /// Why the service said no to that, when it did.
     private var refusal: String?
     public private(set) var isLoading = false
     /// Whether the last load didn't come back.
@@ -72,9 +74,20 @@ public final class Ideas {
     /// The ideas with something on its way to the service. A second press on one does nothing.
     public private(set) var busy: Set<String> = []
     public private(set) var isSending = false
+    /// The paper in use, and the ones that wait for it, the last one first.
+    private(set) var paper = IdeasSheet()
+    private var waiting: [IdeasSheet] = []
+    /// Whether the person is on the paper, so another one mustn't take its place under what they write next.
+    private(set) var isOnPaper = false
     /// What's on the paper.
-    public var draft = ""
-    public var photo: Data?
+    public var draft: String {
+        get { paper.draft }
+        set { paper.draft = newValue }
+    }
+    public var photo: Data? {
+        get { paper.photo }
+        set { paper.photo = newValue }
+    }
     /// The idea just sent, so its paper can stick to the board once.
     private(set) var justSent: String? { didSet { if let justSent { sentHere.insert(justSent) } } }
     /// Sent since the app opened, so "in a few minutes" is still true of it.
@@ -82,14 +95,16 @@ public final class Ideas {
     /// The page is only what was sent from here, because the real one hasn't loaded.
     private var isPartial = false
     private(set) var isTakingBack = false
-    /// A picture is still being added to the paper, and Send waits for it.
-    var isAddingPicture = false
     /// Goes up with every change made here, so a page loaded before one isn't shown.
     @ObservationIgnored private var changes = 0
     /// The words last searched for, and the ideas the service found for them.
     private var found: (words: String, ids: Set<String>)?
-    /// What was last sent from the paper with no answer back, and whether its words may have changed there since.
-    @ObservationIgnored private var tried: (idea: IdeasDraft, isChanged: Bool)?
+    /// What an agent sent with no answer back, by its words, and what the page last said for it.
+    @ObservationIgnored private var triedApart: [String: (id: String, shown: String?)] = [:]
+    /// What an agent is sending now, by its words. The same words sent meanwhile are the same send.
+    @ObservationIgnored private var sendingApart: [String: (key: UUID, id: String?, work: Task<Void, any Error>)] = [:]
+    /// The new thing the person is looking at, which stays until they leave whatever the next page says.
+    private var meeting: IdeasNew?
     /// About how long the service takes to read an idea.
     @ObservationIgnored var readTime: Duration = .seconds(12)
     @ObservationIgnored private var reload: Task<Void, Never>?
@@ -142,10 +157,6 @@ public final class Ideas {
     private let store: IdeasStore
     private let phone: IdeasPhone?
     private let show: (@MainActor (_ spot: String) -> Void)?
-    /// Kept until a send works, so trying again is the same idea.
-    private var draftID = UUID().uuidString
-    /// The paper as it was before somebody's own words were handed back to them.
-    private var keptDraft = ""
     @ObservationIgnored private var pictures: [String: Data] = [:]
 
     /// - Parameters:
@@ -170,7 +181,7 @@ public final class Ideas {
     public var isOpen: Bool { page?.open ?? true }
 
     /// Whether Send works: there are words, and nothing is on its way.
-    public var canSend: Bool { !trimmedDraft.isEmpty && !isSending && !isTakingBack && !isAddingPicture && (isRewording || isOpen) }
+    public var canSend: Bool { !trimmedDraft.isEmpty && !isSending && !isTakingBack && !paper.isAddingPicture && (isRewording || isOpen) }
 
     /// Whether the board is still waiting for its page.
     var needsLoad: Bool { page == nil || isPartial }
@@ -181,7 +192,16 @@ public final class Ideas {
     }
 
     /// What went wrong, in words for the person.
-    var problem: String? { refusal ?? IdeasText.problem(failure) }
+    var problem: String? { failure.flatMap(problem(of:)) }
+
+    func problem(of failure: Failure) -> String? {
+        if failure == .send { return paper.problem?.says }
+        return missed == failure ? refusal ?? IdeasText.problem(failure) : nil
+    }
+
+    /// Whether the board shows a paper. Shut, it still shows words that aren't sent, and never goes while somebody is on it.
+    var hasPaper: Bool { isOpen || isOnPaper || !paper.isBlank || waiting.contains { !$0.isBlank } }
+
     /// The line under the paper before Send.
     var beforeSend: String { words.beforeSend(board: parts.contains(.board), readBy: page?.readBy ?? words.readBy) }
 
@@ -189,8 +209,8 @@ public final class Ideas {
     private var trimmedDraft: String { draft.trimmingCharacters(in: .whitespacesAndNewlines) }
     private func mine(_ id: String) -> IdeasMine? { yours.first { $0.id == id } }
     /// The question the row opens. One they've already read waits until they've met everything that's new.
-    private var asked: IdeasMine? { yours.first { $0.state == .asked && $0.unseen } ?? (hasUnseen ? nil : yours.first { $0.state == .asked }) }
-    private var arrived: (id: String, words: String?)? {
+    var asked: IdeasMine? { yours.first { $0.state == .asked && $0.unseen } ?? (hasUnseen ? nil : yours.first { $0.state == .asked }) }
+    var arrived: (id: String, words: String?)? {
         if let mine = yours.first(where: { $0.state == .in && $0.unseen }) { return (mine.id, mine.words) }
         if let other = others.first(where: { $0.place == .in && $0.wanted && $0.unseen }) { return (other.id, other.words) }
         return nil
@@ -265,6 +285,7 @@ public final class Ideas {
                 show(looked, on: loaded)
                 isPartial = false
                 mayBeTakenBack = false
+                foundTried()
                 break
             }
             didNotLoad = needsLoad
@@ -274,6 +295,29 @@ public final class Ideas {
         // Without a page too, so turning them off doesn't wait for one, nor for whether the button can be offered.
         tellPhone()
         canAskPhone = await canAsk()
+    }
+
+    /// A Send with no answer is on the page, so it did arrive. The paper lets go of it, or the next words would replace
+    /// an idea the person can see. Only what was sent comes off; anything else on the paper is an idea of its own.
+    private func foundTried() {
+        waiting = waiting.compactMap { sheet in
+            guard let tried = sheet.tried, let idea = mine(tried.idea.id) else { return sheet }
+            sentHere.insert(idea.id)
+            return sheet.isBlank || sheet.holdsOnly(tried, shownAs: idea) ? nil : sheet.lettingGo
+        }
+        for (words, sent) in triedApart {
+            guard let idea = mine(sent.id) else { continue }
+            // Once its words are others, the same words again are a new idea.
+            triedApart[words] = (sent.shown ?? idea.words) == idea.words ? (sent.id, idea.words) : nil
+        }
+        guard let tried = paper.tried, let idea = mine(tried.idea.id) else { return }
+        sentHere.insert(idea.id)
+        guard paper.holdsOnly(tried, shownAs: idea) else {
+            paper = paper.lettingGo
+            return
+        }
+        justSent = idea.id
+        if isOnPaper { paper = IdeasSheet() } else { nextPaper() }
     }
 
     /// Looks through the whole board for what's on the paper, when the page doesn't hold all of it.
@@ -440,12 +484,20 @@ public final class Ideas {
 
     private func isUp(_ caption: Caption) -> Bool { onScreen[caption]?.isEmpty == false }
 
+    /// The new thing to name at a place in the app.
+    func new(at spot: String) -> IdeasNew? {
+        guard parts.contains(.board) else { return nil }
+        return [meeting, page?.new].compactMap(\.self).first { $0.spot == spot }
+    }
+
     /// The person has met the newest thing in the app. Its line stays until they leave it, and never comes back.
     func met(_ new: IdeasNew) async {
+        meeting = new
         await saySeen([IdeasSeen(id: new.id, state: IdeasOther.Place.in.rawValue)])
     }
 
     func left(_ new: IdeasNew) {
+        if meeting == new { meeting = nil }
         guard page?.new == new else { return }
         page?.new = nil
         changes += 1
@@ -501,45 +553,87 @@ public final class Ideas {
 
     // MARK: Writing
 
+    /// The person came to the paper.
+    func takePaper() { isOnPaper = true }
+
+    /// The person went on to something else. When they had cleared the paper, one that waits takes its place.
+    func leavePaper() {
+        isOnPaper = false
+        guard !isRewording, paper.isBlank, waiting.contains(where: { !$0.isBlank }) else { return }
+        let cleared = paper
+        nextPaper()
+        // What it sent may have arrived, so it waits behind the others.
+        if cleared.tried != nil { waiting.insert(cleared, at: 0) }
+    }
+
+    private func nextPaper() {
+        if let written = waiting.lastIndex(where: { !$0.isBlank }) {
+            paper = waiting.remove(at: written)
+        } else {
+            paper = waiting.popLast() ?? IdeasSheet()
+        }
+    }
+
+    /// Adds a picture to the paper it was picked for, which may be another one by the time it opens.
+    func addPicture(to picked: UUID, _ open: @escaping () async -> Data?) {
+        let picture = UUID()
+        // The page can show that what was on that paper arrived while they were still choosing. Then it goes on the one
+        // they came back to.
+        let isThere = paper.key == picked || waiting.contains { $0.key == picked }
+        let key = isThere || isRewording ? picked : paper.key
+        change(key) { $0.adding = picture; $0.pictureFailed = false }
+        Task {
+            let photo = await open()
+            change(key) {
+                // Another one was picked since.
+                guard $0.adding == picture else { return }
+                $0.adding = nil
+                $0.photo = photo
+                $0.pictureFailed = photo == nil
+            }
+        }
+    }
+
+    private func change(_ key: UUID, _ work: (inout IdeasSheet) -> Void) {
+        if paper.key == key { work(&paper) } else if let index = waiting.firstIndex(where: { $0.key == key }) { work(&waiting[index]) }
+    }
+
     /// Sends what's on the paper: a new idea, or the new words for one that's been handed back.
     public func send() async {
         guard canSend else { return }
         let text = trimmedDraft
         let changing: String? = if case .rewording(let id) = screen { id } else { nil }
         // Sent again, the page may still show the first try, in one piece or several.
-        let isAgain = changing == nil && tried != nil
+        let isAgain = paper.tried != nil
         isSending = true
-        failure = nil
+        missed = nil
+        paper.problem = nil
         do {
             if let changing {
-                keep(try await store.changeWords(changing, text))
-                draft = keptDraft
-                keptDraft = ""
+                let changed = try await store.changeWords(changing, text)
+                forgetApart(changing)
+                keep(changed)
                 toBoard(from: changing)
                 justSent = changing
             } else {
-                let sent = try await deliver(IdeasDraft(id: draftID, words: text, photo: photo))
+                let sent = try await deliver(text, paper.photo)
                 keepNew(sent)
-                draft = ""
-                photo = nil
-                draftID = UUID().uuidString
-                tried = nil
                 justSent = sent.id
                 mayBeTakenBack = false
                 tellPhone()
             }
+            isOnPaper = false
+            nextPaper()
             isSending = false
             reloadOnceRead()
         } catch {
             isSending = false
-            failed(.send, error)
+            let refusal = error as? IdeasRefusal
+            paper.problem = (refusal?.says ?? IdeasText.problem(.send) ?? "", refusal != nil)
             guard refusal != nil else { return }
-            // New words that came too late are still the person's. They're on the paper, ready to send as a new idea.
-            if changing != nil {
-                if !keptDraft.isEmpty { draft = keptDraft }
-                keptDraft = ""
-                screen = .board
-            }
+            // New words that came too late are still the person's. They stay on the paper, ready to send as a new idea,
+            // and what was being written before comes back after that.
+            if changing != nil { screen = .board }
             await refresh()
             return
         }
@@ -548,30 +642,29 @@ public final class Ideas {
 
     /// Sends a new idea. When an earlier try may have arrived, that one is changed or replaced, so nobody's idea is on
     /// the board twice, and nothing the person has since taken off the paper is sent again.
-    private func deliver(_ idea: IdeasDraft) async throws -> IdeasMine {
-        let earlier = tried
-        if let tried {
+    private func deliver(_ words: String, _ photo: Data?) async throws -> IdeasMine {
+        let earlier = paper.tried
+        if let earlier {
             do {
-                if tried.idea.photo != idea.photo {
-                    try await store.takeDown(tried.idea.id)
-                } else if tried.idea == idea, !tried.isChanged {
-                    return try await store.send(idea)
+                if earlier.idea.photo != photo {
+                    try await store.takeDown(earlier.idea.id)
+                } else if earlier.idea.words == words, !earlier.isChanged {
+                    return try await store.send(earlier.idea)
                 } else {
-                    self.tried?.isChanged = true
-                    return try await store.changeWords(tried.idea.id, idea.words)
+                    paper.tried?.isChanged = true
+                    return try await store.changeWords(earlier.idea.id, words)
                 }
             } catch is IdeasRefusal {
                 // It never arrived, was taken back or has its answer, so this is an idea of its own.
             }
-            draftID = UUID().uuidString
         }
-        let idea = IdeasDraft(id: draftID, words: idea.words, photo: idea.photo)
-        tried = (idea, false)
+        let idea = IdeasDraft(id: UUID().uuidString, words: words, photo: photo)
+        paper.tried = (idea, false)
         do {
             return try await store.send(idea)
         } catch let refusal as IdeasRefusal {
             // This one isn't there, and an earlier one still may be.
-            tried = earlier
+            paper.tried = earlier
             throw refusal
         }
     }
@@ -587,18 +680,66 @@ public final class Ideas {
         }
     }
 
-    /// Sends `text` as a new idea of its own, and leaves what's on the paper alone.
+    /// Sends `text` as a new idea of its own, and leaves what's on the paper alone. Asked for again while it's going
+    /// through, it's the same send.
     func sendApart(_ text: String) async throws {
-        let id = UUID().uuidString
-        try await apart(id) { self.keepNew(try await self.store.send(IdeasDraft(id: id, words: text))) }
+        guard !isTakingBack else { throw IdeasReinsError.isTakingBack }
+        if let going = sendingApart[text] { return try await going.work.value }
+        let key = UUID()
+        let work = Task {
+            defer { if sendingApart[text]?.key == key { sendingApart[text] = nil } }
+            try await sendOnce(text, key)
+        }
+        sendingApart[text] = (key, nil, work)
+        try await work.value
+    }
+
+    /// One with no answer may have arrived, so the same words go again as the same idea, unless the page shows it.
+    private func sendOnce(_ text: String, _ key: UUID) async throws {
+        let tried = triedApart[text]
+        if let tried, mine(tried.id) != nil {
+            sentHere.insert(tried.id)
+            return
+        }
+        let id = tried?.id ?? UUID().uuidString
+        func post(_ id: String) async throws {
+            triedApart[text] = (id, id == tried?.id ? tried?.shown : nil)
+            if sendingApart[text]?.key == key { sendingApart[text]?.id = id }
+            do {
+                keepNew(try await store.send(IdeasDraft(id: id, words: text)))
+            } catch let refusal as IdeasRefusal {
+                triedApart[text] = nil
+                throw refusal
+            }
+            triedApart[text] = nil
+        }
+        try await apart(id) {
+            do {
+                try await post(id)
+            } catch let refusal as IdeasRefusal {
+                // The page showed it once and the service won't have it back, so it was taken down somewhere else.
+                guard tried?.shown != nil else { throw refusal }
+                try await post(UUID().uuidString)
+            }
+        }
         mayBeTakenBack = false
         tellPhone()
         if isPartial { await refresh() }
     }
 
+    /// The person moved on from an idea an agent sent, so the same words from now on are a new one.
+    private func forgetApart(_ id: String) {
+        triedApart = triedApart.filter { $0.value.id != id }
+        sendingApart = sendingApart.filter { $0.value.id != id }
+    }
+
     /// Changes the words of one of the person's ideas, and leaves what's on the paper alone.
     func changeApart(_ id: String, _ text: String) async throws {
-        try await apart(id) { self.keep(try await self.store.changeWords(id, text)) }
+        try await apart(id) {
+            let changed = try await self.store.changeWords(id, text)
+            self.forgetApart(id)
+            self.keep(changed)
+        }
     }
 
     private func apart(_ id: String, _ work: () async throws -> Void) async throws {
@@ -631,9 +772,11 @@ public final class Ideas {
     /// Hands the person's paper back to them, with their words on it.
     public func changeWords(_ id: String) {
         guard let mine = mine(id), mine.canChange, !isRewording, !isSending, !busy.contains(id) else { return }
-        keptDraft = draft
-        draft = mine.words
-        failure = nil
+        leavePaper()
+        waiting.append(paper)
+        paper = IdeasSheet()
+        paper.draft = mine.words
+        missed = nil
         opensAt = nil
         screen = .rewording(id)
     }
@@ -642,10 +785,10 @@ public final class Ideas {
     public func backToBoard() {
         guard !isRewording || !isSending else { return }
         if isRewording {
-            draft = keptDraft
-            keptDraft = ""
+            isOnPaper = false
+            nextPaper()
         }
-        failure = nil
+        missed = nil
         switch screen {
         case .question(let id), .rewording(let id): toBoard(from: id)
         case .board: break
@@ -661,7 +804,7 @@ public final class Ideas {
     /// Opens the question about one of the person's ideas.
     public func ask(_ id: String) {
         guard mine(id)?.state == .asked, !isRewording else { return }
-        failure = nil
+        missed = nil
         opensAt = nil
         screen = .question(id)
     }
@@ -669,6 +812,7 @@ public final class Ideas {
     public func takeDown(_ id: String) async {
         await change(id) {
             try await self.store.takeDown(id)
+            self.forgetApart(id)
             self.changes += 1
             self.page?.yours.removeAll { $0.id == id }
         }
@@ -682,12 +826,14 @@ public final class Ideas {
         }
         // From here nothing new goes out, or it would be deleted with the rest.
         isTakingBack = true
-        if failure == .takeAllBack { failure = nil }
+        if missed == .takeAllBack { missed = nil }
         // Something still going through would arrive after everything was deleted.
         while !busy.isEmpty || isSending || isGivingAddress, (try? await Task.sleep(for: .milliseconds(50))) != nil {}
         do {
             try await store.takeAllBack()
-            failure = nil
+            missed = nil
+            triedApart = [:]
+            sendingApart = [:]
             // The service forgot the phone too.
             told = nil
             mayHaveAddress = false
@@ -893,7 +1039,7 @@ public final class Ideas {
 
     private func change(_ id: String, _ work: () async throws -> Void) async {
         guard !isTakingBack, busy.insert(id).inserted else { return }
-        if failure == .idea(id) { failure = nil }
+        if missed == .idea(id) { missed = nil }
         do {
             try await work()
             busy.remove(id)
@@ -906,7 +1052,7 @@ public final class Ideas {
     }
 
     private func failed(_ kind: Failure, _ error: any Error) {
-        failure = kind
+        missed = kind
         refusal = (error as? IdeasRefusal)?.says
     }
 
@@ -927,6 +1073,42 @@ public final class Ideas {
     private func replace(_ other: IdeasOther) {
         changes += 1
         if let index = page?.others.firstIndex(where: { $0.id == other.id }) { page?.others[index] = other }
+    }
+}
+
+/// One paper, with what's on it, why that didn't send, and the send that may have arrived all the same.
+struct IdeasSheet {
+    /// Which paper it is, for a picture that is still opening.
+    let key = UUID()
+    var draft = "" { didSet { forgetProblem() } }
+    var photo: Data? { didSet { forgetProblem() } }
+    /// The picture still being added, and Send waits for it.
+    var adding: UUID? { didSet { forgetProblem() } }
+    var pictureFailed = false
+    var problem: (says: String, isRefusal: Bool)?
+    /// What was last sent with no answer back, and whether its words may have changed there since.
+    var tried: Tried?
+
+    typealias Tried = (idea: IdeasDraft, isChanged: Bool)
+
+    var isAddingPicture: Bool { adding != nil }
+    var isBlank: Bool { draft.isEmpty && photo == nil && !isAddingPicture }
+
+    /// The reason words didn't send goes with the words.
+    private mutating func forgetProblem() { if isBlank { problem = nil } }
+
+    /// Whether there's nothing on it but what was sent, which the page now shows as `idea`.
+    func holdsOnly(_ tried: Tried, shownAs idea: IdeasMine) -> Bool {
+        draft.trimmingCharacters(in: .whitespacesAndNewlines) == (tried.isChanged ? idea.words : tried.idea.words)
+            && photo == tried.idea.photo && !isAddingPicture
+    }
+
+    /// The same paper once its send has arrived. A refusal is about the words on it now, so that stays.
+    var lettingGo: IdeasSheet {
+        var sheet = self
+        sheet.tried = nil
+        if problem?.isRefusal == false { sheet.problem = nil }
+        return sheet
     }
 }
 
@@ -1036,7 +1218,7 @@ enum IdeasText {
     /// A button's name with the idea it's for, so a list of buttons read alone still makes sense. A person's words can
     /// be anything, and ones that would make a bad name are left off.
     static func name(_ title: String, _ other: IdeasOther) -> String {
-        guard let words = other.words ?? other.line ?? other.drawing?.says else { return title }
+        guard let words = other.words ?? other.line ?? other.drawing?.says, !oneLine(words).isEmpty else { return title }
         let name = "\(title): \(oneLine(words))"
         return OuroAccessibleName.problems(name, visible: title).isEmpty ? name : title
     }

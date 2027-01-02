@@ -425,7 +425,8 @@ import Testing
         #expect(ideas.yours.map(\.words) == ["a hat"])
     }
 
-    @Test func aRefusedEditAfterALostReplyIsStillOneIdea() async {
+    /// The page shows the first one arrived, so what they write next is another idea.
+    @Test func aRefusedEditAfterALostReplyLeavesTheFirstAlone() async {
         let service = Service(IdeasPage())
         let ideas = await board(service)
         ideas.draft = "a hat"
@@ -436,8 +437,8 @@ import Testing
         #expect(ideas.problem == "That's too long.")
         ideas.draft = "a tall hat"
         await ideas.send()
-        #expect(ideas.yours.map(\.words) == ["a tall hat"])
-        #expect(await service.page.yours.count == 1)
+        #expect(ideas.yours.map(\.words) == ["a tall hat", "a hat"])
+        #expect(await service.page.yours.count == 2)
     }
 
     @Test func whatWasTakenOffThePaperIsNeverSentAgain() async {
@@ -473,6 +474,7 @@ import Testing
         let id = try #require(ideas.yours.first?.id)
         if takesAllBack { await ideas.takeAllBack() } else { await ideas.takeDown(id) }
         #expect(ideas.yours.isEmpty)
+        ideas.draft = "a hat"
         await ideas.send()
         #expect(ideas.failure == nil)
         #expect(ideas.yours.map(\.words) == ["a hat"])

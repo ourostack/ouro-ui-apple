@@ -27,6 +27,7 @@ Our apps took ideas through an email link at the bottom of Settings. Ari approve
     - **What's on screen comes first.** The phone never buzzes about what the person is looking at. A "seen" that keeps getting lost is waited for three times, and then their other news matters more.
     - **"Take back my ideas":** an address on its way arrives before everything is deleted, and none goes after it until they send or want something again. Nothing can be sent while it's going through, or it would be deleted too.
     - **"Tell me on my phone"** isn't offered when the service needs an address and the app gives none.
+12. **Words stay on the paper until the person can see them on the board, or takes them off.** The rules are core's, in its `standard/hx/ideas.md`, and core's `ideas.cases.json` runs here (`IdeasCasesTests`). A send with no answer is let go once the page shows it arrived, so the next words never replace it. New words the service refused stay with the reason and send as a new idea, and what was being written before waits behind them. A shut board keeps a paper with something on it. `IdeasKeptPaperTests` holds a test for each.
 
 ## Prior art
 

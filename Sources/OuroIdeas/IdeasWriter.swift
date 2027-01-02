@@ -5,7 +5,10 @@ import SwiftUI
 /// The paper at the top of the board, and the line under it that says who sees what's sent.
 struct IdeasWriter: View {
     @Bindable var ideas: Ideas
-    @FocusState private var isWriting: Bool
+    enum Part { case words, picture }
+    @FocusState private var part: Part?
+    /// The person is choosing a picture, which takes the keyboard away from the paper.
+    @State private var isPicking = false
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
@@ -25,7 +28,7 @@ struct IdeasWriter: View {
             .padding(16)
             .ideasPaper()
             .disabled(ideas.isSending)
-            if ideas.failure == .send, let problem = ideas.problem { IdeasProblem(text: problem) }
+            if let problem = ideas.problem(of: .send) { IdeasProblem(text: problem) }
             if !ideas.draft.isEmpty || ideas.isRewording {
                 Text(ideas.isRewording ? "This replaces what you sent." : ideas.beforeSend)
                     .font(.footnote)
@@ -35,6 +38,13 @@ struct IdeasWriter: View {
             }
         }
         .ouroAnimation(.base, value: ideas.draft.isEmpty)
+        .task(id: part != nil || isPicking) {
+            guard part == nil, !isPicking else { return ideas.takePaper() }
+            // Going from the words to the picture and back isn't leaving.
+            guard (try? await Task.sleep(for: .milliseconds(300))) != nil else { return }
+            ideas.leavePaper()
+        }
+        .onDisappear { ideas.leavePaper() }
     }
 
     private var field: some View {
@@ -45,21 +55,21 @@ struct IdeasWriter: View {
             .font(IdeasPaper.writing)
             .foregroundStyle(IdeasPaper.ink)
             .tint(IdeasPaper.pin)
-            .focused($isWriting)
+            .focused($part, equals: .words)
             .accessibilityLabel("Your idea")
             .background(alignment: .topLeading) {
-                if ideas.draft.isEmpty { IdeasQuestion(questions: ideas.words.questions, isStill: isWriting) }
+                if ideas.draft.isEmpty { IdeasQuestion(questions: ideas.words.questions, isStill: part == .words) }
             }
     }
 
     @ViewBuilder private var picture: some View {
         // New words replace old ones, and the picture sent with them stays as it was.
-        if !ideas.isRewording { IdeasPhotoButton(ideas: ideas) }
+        if !ideas.isRewording { IdeasPhotoButton(ideas: ideas, isPicking: $isPicking, part: $part) }
     }
 
     private var send: some View {
         OuroButton("Send", systemImage: "arrow.up", loading: ideas.isSending, loadingLabel: "Sending") {
-            isWriting = false
+            part = nil
             Task { await ideas.send() }
         }
         .keyboardShortcut(.return, modifiers: .command)
@@ -101,36 +111,46 @@ private struct IdeasQuestion: View {
 
 private struct IdeasPhotoButton: View {
     let ideas: Ideas
+    @Binding var isPicking: Bool
+    let part: FocusState<IdeasWriter.Part?>.Binding
     @State private var chosen: PhotosPickerItem?
-    @State private var failed = false
+    /// The paper the picture is being picked for.
+    @State private var paper: UUID?
     @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             if ideas.photo == nil {
-                PhotosPicker(selection: $chosen, matching: .images) {
+                Button {
+                    paper = ideas.paper.key
+                    isPicking = true
+                } label: {
                     HStack(spacing: 10) { Image(systemName: "photo.badge.plus").accessibilityHidden(true); Text("Add a picture") }.frame(minHeight: 44).contentShape(.rect)
                 }
+                .focused(part, equals: .picture)
             } else {
-                Button { ideas.photo = nil } label: {
+                Button {
+                    ideas.photo = nil
+                    if part.wrappedValue == nil { ideas.leavePaper() }
+                } label: {
                     HStack(spacing: 10) { Image(systemName: "xmark").accessibilityHidden(true); Text("Take the picture off") }.frame(minHeight: 44).contentShape(.rect)
                 }
+                .focused(part, equals: .picture)
                 Text("Added. Only we see it.").font(.footnote)
             }
-            if failed { Text("That picture didn't open. Try another.").font(.footnote) }
+            if ideas.paper.pictureFailed { Text("That picture didn't open. Try another.").font(.footnote) }
         }
         .buttonStyle(.plain)
         .font(.subheadline)
         // It sits on the paper, which is the same in light and dark.
         .foregroundStyle(IdeasPaper.question(contrast))
-        .task(id: chosen) {
-            guard let chosen else { return }
-            ideas.isAddingPicture = true
-            defer { ideas.isAddingPicture = false }
-            let data = try? await chosen.loadTransferable(type: Data.self)
-            ideas.photo = data.flatMap { IdeasPictures.plain($0) }
-            failed = ideas.photo == nil
+        .photosPicker(isPresented: $isPicking, selection: $chosen, matching: .images)
+        .onChange(of: chosen) {
+            guard let chosen, let paper else { return }
             self.chosen = nil
+            ideas.addPicture(to: paper) {
+                (try? await chosen.loadTransferable(type: Data.self)).flatMap { IdeasPictures.plain($0) }
+            }
         }
     }
 }

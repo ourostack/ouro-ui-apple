@@ -1,4 +1,5 @@
 import Foundation
+import OuroActionEnding
 import os
 import Synchronization
 
@@ -36,6 +37,9 @@ public enum OuroReports {
 
     private static let sinks = Mutex<[UUID: Sink]>([:])
 
+    /// The clock an action is timed by. Only this package's tests set it, so that a busy Mac can't change a report's time.
+    @TaskLocal package static var now: @Sendable () -> ContinuousClock.Instant = { ContinuousClock.now }
+
     /// Plugs in the one place your app sends its reports, and returns a function that unplugs it. Until you call it,
     /// no report goes anywhere: Ouro UI has no collector and names no service.
     ///
@@ -50,8 +54,12 @@ public enum OuroReports {
     /// Runs an action and reports it. It returns your function's result and throws its error.
     ///
     /// It worked when your function returns. It failed when that throws, or returns `false`, a `Result` that failed or a
-    /// web response outside 200 to 299. When your result says it another way, pass `worked`. A cancelled task or request,
-    /// and somebody backing out of a sign-in or Face ID, are `cancelled`.
+    /// web response outside 200 to 299. A cancelled task or request, and somebody backing out of a sign-in or Face ID,
+    /// are `cancelled`. When your result says it another way, use ``reportAction(_:saw:worked:isolation:_:)``.
+    ///
+    /// An `OuroAX.Outcome` says it itself: `done` worked, and `failed`, `refused` and `uncertain` failed. One that is
+    /// `queued`, `planned` or `needs-human` has no result yet, so nothing is reported.
+    ///
     /// Put a time limit inside your function, so that running out of time throws its own error and is `failed`.
     ///
     /// Call it once the action really starts, after any check that turns a second press away. Use
@@ -59,7 +67,43 @@ public enum OuroReports {
     public static func reportAction<Result>(
         _ name: StaticString,
         saw: OuroActionTry? = nil,
-        worked: (Result) -> Bool = { OuroReports.saysItWorked($0) },
+        isolation: isolated (any Actor)? = #isolation,
+        _ run: () async throws -> Result
+    ) async rethrows -> Result {
+        let finish = startActionReport(name, saw: saw)
+        do {
+            let result = try await run()
+            if let outcome = outcome(in: result) { finish(outcome) }
+            return result
+        } catch {
+            finish(outcome(of: error))
+            throw error
+        }
+    }
+
+    /// The same, for work that doesn't wait for anything.
+    public static func reportAction<Result>(
+        _ name: StaticString,
+        saw: OuroActionTry? = nil,
+        _ run: () throws -> Result
+    ) rethrows -> Result {
+        let finish = startActionReport(name, saw: saw)
+        do {
+            let result = try run()
+            if let outcome = outcome(in: result) { finish(outcome) }
+            return result
+        } catch {
+            finish(outcome(of: error))
+            throw error
+        }
+    }
+
+    /// Runs an action and reports it, when `worked` says whether its result means it worked. What `worked` says counts
+    /// for every result, an `OuroAX.Outcome` included.
+    public static func reportAction<Result>(
+        _ name: StaticString,
+        saw: OuroActionTry? = nil,
+        worked: (Result) -> Bool,
         isolation: isolated (any Actor)? = #isolation,
         _ run: () async throws -> Result
     ) async rethrows -> Result {
@@ -78,7 +122,7 @@ public enum OuroReports {
     public static func reportAction<Result>(
         _ name: StaticString,
         saw: OuroActionTry? = nil,
-        worked: (Result) -> Bool = { OuroReports.saysItWorked($0) },
+        worked: (Result) -> Bool,
         _ run: () throws -> Result
     ) rethrows -> Result {
         let finish = startActionReport(name, saw: saw)
@@ -102,22 +146,35 @@ public enum OuroReports {
         let action = checked("\(name)", "action")
         let experiment = saw.map { checked($0.experiment, "experiment") }
         let version = saw.map { checked($0.version, "version") }
-        let from = ContinuousClock.now
+        let now = now
+        let from = now()
         let once = Once()
         return { outcome in
             guard once.isFirst() else { return }
-            let ms = Int(((ContinuousClock.now - from) / .milliseconds(1)).rounded())
+            let ms = Int(((now() - from) / .milliseconds(1)).rounded())
             send(OuroActionReport(action: action, outcome: outcome, ms: ms, experiment: experiment, version: version))
         }
     }
 
-    /// What `reportAction` takes as worked unless you say otherwise.
-    @usableFromInline
-    static func saysItWorked<Result>(_ result: Result) -> Bool {
-        if let failable = result as? any Failable { return failable.error == nil }
+    /// How a result says its action ended, or nil while it has no result to report.
+    private static func outcome<Result>(in result: Result) -> OuroActionReport.Outcome? {
+        if let failable = result as? any Failable {
+            if let error = failable.error { return outcome(of: error) }
+            guard let ended = failable.ended else { return .worked }
+            return outcome(of: ended)
+        }
+        if let ended = result as? any EndedAction { return outcome(of: ended) }
         let response = (result as? (Data, URLResponse))?.1 ?? (result as? URLResponse)
-        if let http = response as? HTTPURLResponse { return (200..<300).contains(http.statusCode) }
-        return (result as? Bool) != false
+        if let http = response as? HTTPURLResponse { return (200..<300).contains(http.statusCode) ? .worked : .failed }
+        return (result as? Bool) == false ? .failed : .worked
+    }
+
+    private static func outcome(of ended: any EndedAction) -> OuroActionReport.Outcome? {
+        switch ended.ending {
+        case .worked: .worked
+        case .failed: .failed
+        case .unfinished: nil
+        }
     }
 
     private static func refusal<Result>(in result: Result) -> OuroActionReport.Outcome {
@@ -209,10 +266,16 @@ private final class Once: Sendable {
 /// A `Result`, whatever it holds.
 private protocol Failable {
     var error: (any Error)? { get }
+    /// What it holds, when that says how its action ended.
+    var ended: (any EndedAction)? { get }
 }
 
 extension Result: Failable {
     fileprivate var error: (any Error)? {
         if case .failure(let error) = self { error } else { nil }
+    }
+
+    fileprivate var ended: (any EndedAction)? {
+        if case .success(let value) = self { value as? any EndedAction } else { nil }
     }
 }

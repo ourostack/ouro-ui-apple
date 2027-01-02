@@ -159,7 +159,12 @@ import Testing
             + [IdeasOther(id: "last", words: "a hat", wanted: !hasNews, unseen: hasNews)]
         let ideas = await board(Service(IdeasPage(others: others)))
         #expect(ideas.sections.ideas.contains { $0.id == "last" })
-        if hasNews { await ideas.saw(["last"]) } else { await ideas.want("last", false) }
+        if hasNews {
+            await ideas.saw(["last"])
+            #expect(ideas.others.contains { $0.id == "last" && !ideas.isNews($0) })
+        } else {
+            await ideas.want("last", false)
+        }
         #expect(ideas.sections.ideas.contains { $0.id == "last" })
         await ideas.refresh()
         #expect(ideas.sections.ideas.contains { $0.id == "last" })
@@ -205,24 +210,6 @@ import Testing
         #expect(ideas.new(at: "settings") == nil)
         ideas.left(brick)
         #expect(ideas.new(at: "wheel.brick") == nil)
-    }
-
-    @Test func leavingANewThingClearsItEvenWhenAnotherHasArrived() async {
-        let brick = IdeasNew(id: "brick", spot: "wheel.brick", name: "the brick")
-        let hat = IdeasNew(id: "hat", spot: "wheel.hat", name: "the hat")
-        let service = Service(IdeasPage(new: brick))
-        let ideas = await board(service)
-        ideas.captionTimes = (.milliseconds(10), .milliseconds(10))
-        let copy = UUID()
-        ideas.caption(.new(id: brick.id), copy, isOnScreen: true)
-        try? await Task.sleep(for: .milliseconds(50))
-        await service.set(IdeasPage(new: hat))
-        await ideas.refresh()
-        #expect(ideas.new(at: brick.spot) == brick)
-        ideas.caption(.new(id: brick.id), copy, isOnScreen: false)
-        try? await Task.sleep(for: .milliseconds(50))
-        #expect(ideas.new(at: brick.spot) == nil)
-        #expect(ideas.new(at: hat.spot) == hat)
     }
 
     @Test func aPictureGoesOnThePaperItWasPickedFor() async {

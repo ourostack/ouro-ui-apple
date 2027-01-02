@@ -513,7 +513,8 @@ public final class Ideas {
         for index in page!.yours.indices where ids.contains(page!.yours[index].id) { page!.yours[index].unseen = false }
         for index in page!.others.indices where ids.contains(page!.others[index].id) { page!.others[index].unseen = false }
         changes += 1
-        read.formUnion(fresh.map(\.id))
+        pressed.formUnion(fresh.map(\.id))
+        read.formUnion(fresh.map(\.id).filter { id in mine(id) != nil || others.contains { $0.id == id && $0.wanted } })
         await saySeen(fresh)
     }
 

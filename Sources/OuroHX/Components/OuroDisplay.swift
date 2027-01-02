@@ -17,6 +17,10 @@ public struct OuroSeparatorPalette: Sendable {
     /// `tone` colours the line and the label, for an accent line such as where unread messages start. `secondary` is
     /// a surface, not a line colour, so it draws as no tone, as on web.
     public init(tone: OuroTone?, style: OuroHXStyle) {
+        if let pair = style.onFill {
+            (line, label, surface) = (pair.words, pair.words, pair.surface)
+            return
+        }
         let c = style.colors
         let page = OuroInk.r(c.background)
         surface = page
@@ -85,6 +89,7 @@ public struct OuroSeparator: View {
     @Environment(\.ouroTheme) private var theme
     @Environment(\.colorScheme) private var scheme
     @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.ouroOnFill) private var onFill
 
     public init(_ orientation: OuroSeparatorOrientation = OuroDisplayMetrics.defaultOrientation, tone: OuroTone? = nil) {
         self.orientation = orientation
@@ -100,7 +105,7 @@ public struct OuroSeparator: View {
     }
 
     public var body: some View {
-        let palette = OuroSeparatorPalette(tone: tone, style: OuroHXStyle(theme: theme, scheme: scheme, contrast: contrast))
+        let palette = OuroSeparatorPalette(tone: tone, style: OuroHXStyle(theme: theme, scheme: scheme, contrast: contrast, onFill: onFill))
         let width = OuroDisplayMetrics.lineWidth(contrast: contrast)
         if let label {
             HStack(spacing: OuroDisplayMetrics.labelGap) {
@@ -189,6 +194,7 @@ public struct OuroDescriptionList: View {
     @Environment(\.ouroTheme) private var theme
     @Environment(\.colorScheme) private var scheme
     @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.ouroOnFill) private var onFill
     @Environment(\.dynamicTypeSize) private var typeSize
 
     public init(_ items: [OuroDescriptionItem], stackBelow: OuroDescriptionListBreakpoint = .sm) {
@@ -197,7 +203,7 @@ public struct OuroDescriptionList: View {
     }
 
     public var body: some View {
-        let palette = OuroDescriptionListPalette(style: OuroHXStyle(theme: theme, scheme: scheme, contrast: contrast))
+        let palette = OuroDescriptionListPalette(style: OuroHXStyle(theme: theme, scheme: scheme, contrast: contrast, onFill: onFill))
         Group {
             if OuroDisplayMetrics.alwaysStacks(at: typeSize) {
                 stacked(palette)

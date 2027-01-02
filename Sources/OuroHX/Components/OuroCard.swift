@@ -18,6 +18,15 @@ public struct OuroCardPalette: Sendable {
     public var surface: Color.Resolved
 
     public init(variant: OuroCardVariant, style: OuroHXStyle) {
+        if let pair = style.onFill {
+            let isSurface = variant == .outline
+            fill = isSurface ? pair.words : nil
+            surface = isSurface ? pair.words : pair.surface
+            title = isSurface ? pair.surface : pair.words
+            description = title
+            border = nil
+            return
+        }
         let c = style.colors
         switch variant {
         case .outline:
@@ -106,6 +115,7 @@ public struct OuroCard<Content: View, Action: View, Footer: View>: View {
     @Environment(\.ouroTheme) private var theme
     @Environment(\.colorScheme) private var scheme
     @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.ouroOnFill) private var onFill
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.ouroLetsTapsThrough) private var letsTapsThrough
     @Environment(\.ouroRowFill) private var rowFill
@@ -171,11 +181,12 @@ public struct OuroCard<Content: View, Action: View, Footer: View>: View {
     }
 
     public var body: some View {
-        let palette = OuroCardPalette(variant: variant, style: OuroHXStyle(theme: theme, scheme: scheme, contrast: contrast))
+        let palette = OuroCardPalette(variant: variant, style: OuroHXStyle(theme: theme, scheme: scheme, contrast: contrast, onFill: onFill))
         let shape = RoundedRectangle(cornerRadius: theme.radius(OuroCardMetrics.radius), style: .continuous)
         if let onPress {
             Button(action: onPress) { surface(palette, shape: shape) }
-                .buttonStyle(OuroCardPress(shape: shape, tint: Color(palette.title)))
+                .buttonStyle(OuroCardPress(shape: shape, tint: palette.title, onFill: onFill))
+                .focusEffectDisabled(onFill != nil)
                 .accessibilityElement(children: .combine)
         } else {
             surface(palette, shape: shape)
@@ -214,6 +225,7 @@ public struct OuroCard<Content: View, Action: View, Footer: View>: View {
         // What is in it sits on the card's own fill, not on a held row's.
         .environment(\.ouroRowFill, palette.fill == nil ? rowFill : nil)
         .environment(\.ouroLetsTapsThrough, givesTapsAway)
+        .ouroOnFill(variant == .outline ? onFill?.swapped : nil)
         // An outlined card's media runs to its edge, inside its corners.
         .modifier(OuroCardMediaClip(shape: shape, clips: variant == .outline && media != nil))
         .overlay {
@@ -335,17 +347,22 @@ extension OuroCard where Footer == EmptyView {
 /// A pressable card's press: core's press scale on the press springs, and web's 6% tint on the press shade's curve (`OuroMotion.pressShadeStep`).
 private struct OuroCardPress: ButtonStyle {
     let shape: RoundedRectangle
-    let tint: Color
+    let tint: Color.Resolved
+    /// The fill the card is on: it keeps its colours there, and is marked by its edge.
+    let onFill: OuroOnFill?
+    @Environment(\.isEnabled) private var isEnabled
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func makeBody(configuration: Configuration) -> some View {
         let pressed = configuration.isPressed
         configuration.label
             .overlay {
-                shape.fill(tint.opacity(pressed ? OuroCardMetrics.pressTint : 0))
+                shape.fill(Color(tint).opacity(pressed && onFill == nil ? OuroCardMetrics.pressTint : 0))
                     .allowsHitTesting(false)
                     .animation(OuroMotion.pressShadeStep(reduceMotion: reduceMotion).animation, value: pressed)
             }
+            .modifier(OuroOnFillMarks(shape: shape, edge: onFill == nil ? nil : tint, onFill: onFill))
+            .opacity(onFill != nil && !isEnabled ? OuroButtonMetrics.onFillDisabledOpacity : 1)
             .scaleEffect(OuroMotion.pressScale(isPressed: pressed, reduceMotion: reduceMotion))
             .animation(OuroMotion.animation(pressed ? .pressIn : .pressOut, reduceMotion: reduceMotion), value: pressed)
     }

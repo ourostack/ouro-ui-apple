@@ -48,6 +48,8 @@ public struct OuroHXStyle: Sendable {
     public var theme: OuroTheme
     public var scheme: ColorScheme
     public var contrast: ColorSchemeContrast
+    /// The fill a component is drawn on, whose two colours it uses in place of the theme's; nil on the page.
+    var onFill: OuroOnFill?
 
     public init(theme: OuroTheme, scheme: ColorScheme, contrast: ColorSchemeContrast = .standard) {
         self.theme = theme

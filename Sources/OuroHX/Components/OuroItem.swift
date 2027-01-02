@@ -36,7 +36,22 @@ public struct OuroItemPalette: Sendable {
     public var pressedTitle: Color.Resolved
     public var pressedDescription: Color.Resolved
 
-    public init(style: OuroHXStyle) {
+    public init(style: OuroHXStyle) { self.init(style: style, fill: nil) }
+
+    /// A row's colours on a `fill` of the app's own, such as `#4eac63`, which is the same in light and dark: its words are
+    /// black or white, whichever core's `fillColors` says reads better, and its icon tile swaps the two. A `fill` that isn't
+    /// `#` and six hex digits is left out.
+    public init(style: OuroHXStyle, fill: String?) {
+        if let fill = fill.flatMap({ OuroFillColors($0, moreContrast: style.contrast == .increased) }) {
+            self = Self(pair: fill.pair(on: style.theme))
+            hoverFill = OuroInk.r(OuroFillColors.color(fill.hover))
+            pressedFill = OuroInk.r(OuroFillColors.color(fill.pressed))
+            return
+        }
+        if let pair = style.onFill {
+            self = Self(pair: pair)
+            return
+        }
         let c = style.colors
         let page = OuroInk.r(c.background)
         surface = page
@@ -52,6 +67,16 @@ public struct OuroItemPalette: Sendable {
         hoverDescription = OuroInk.readable(OuroInk.r(c.mutedForeground), on: hoverFill, style)
         pressedTitle = OuroInk.readable(OuroInk.r(c.foreground), on: pressedFill, style)
         pressedDescription = OuroInk.readable(OuroInk.r(c.mutedForeground), on: pressedFill, style)
+    }
+}
+
+extension OuroItemPalette {
+    /// A row in two colours, the same in every state.
+    fileprivate init(pair: OuroOnFill) {
+        (surface, hoverFill, pressedFill) = (pair.surface, pair.surface, pair.surface)
+        (title, hoverTitle, pressedTitle) = (pair.words, pair.words, pair.words)
+        (description, hoverDescription, pressedDescription) = (pair.words, pair.words, pair.words)
+        (iconFill, icon, line) = (pair.words, pair.surface, pair.words)
     }
 }
 
@@ -75,6 +100,8 @@ public enum OuroItemMetrics {
     public static let outlineInset: CGFloat = 16
     /// The room at each side of a plain row someone can press, web's `px-3`: its words stay clear of the edge of its fill.
     public static let pressableInset: CGFloat = 12
+    /// The room at each side of a row with a `fill` of the app's own, `plain` or `outline`: core's `fillInset`.
+    public static let fillInset: CGFloat = 16
     /// How far a held row's fill goes from the hover fill toward the words' colour: core's "a step stronger", the step
     /// Ouro HX for Windows takes.
     public static let pressedStep = 0.08
@@ -150,9 +177,27 @@ public enum OuroItemMetrics {
 /// other words or pictures in the content or the actions `.allowsHitTesting(false)`, or they keep the tap from the row.
 /// It fills under a pointer and, a step stronger, while it is held down, and its content starts 12 points in, so the
 /// words stay clear of the fill's edge.
+///
+/// `fill` draws the row in a colour of the app's own, the same in light and dark:
+///
+/// ```swift
+/// OuroItem("Maya", description: "Today · 3 wipes", fill: "#4eac63", onPress: { open(maya) }) {
+///     OuroAvatar("Maya")
+/// } actions: {
+///     OuroButton("Like", systemImage: "heart", size: .sm) { like(maya) }
+/// }
+/// ```
+///
+/// The row's words are then black or white, whichever reads better on it, and every badge, button, card and symbol in the row
+/// uses only those two colours, whatever its tone. Pictures and emoji keep their own. What opens over the page from the row, such
+/// as an `.ouroSheet`, has the theme's colours. With Increase Contrast on, the colour can be a shade darker or lighter, so the
+/// words still read. Your own views in the row get the two colours in `ouroTheme`, `ouroColors`, the tint and the foreground style.
+/// A filled `plain` row reaches both sides of where it is, with square corners and its content 16 points in, and an `outline` one
+/// fills its box and has no border.
 public struct OuroItem<Media: View, Actions: View>: View {
     let title: String
     let description: String?
+    let fill: String?
     let variant: OuroItemVariant
     let size: OuroItemSize
     let mediaSize: OuroItemMediaSize
@@ -166,6 +211,7 @@ public struct OuroItem<Media: View, Actions: View>: View {
     @Environment(\.ouroTheme) private var theme
     @Environment(\.colorScheme) private var scheme
     @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.ouroOnFill) private var onFill
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -177,6 +223,8 @@ public struct OuroItem<Media: View, Actions: View>: View {
     /// The words' button, and the press area behind the rest of the row, each say when they are held.
     @State private var wordsHeld = false
     @State private var areaHeld = false
+    /// Whether the keyboard's focus is on the words' button, for the ring a row on a fill draws itself.
+    @State private var wordsFocused = false
 
     public init(
         _ title: String,
@@ -210,10 +258,45 @@ public struct OuroItem<Media: View, Actions: View>: View {
                   content: Content.self == EmptyView.self ? nil : AnyView(content()), actions: actions())
     }
 
+    /// A row in a colour of the app's own, `fill`, as `#rrggbb`, the same in light and dark; nil draws the theme's row.
+    public init(
+        _ title: String,
+        description: String? = nil,
+        fill: String?,
+        variant: OuroItemVariant = OuroItemMetrics.defaultVariant,
+        size: OuroItemSize = OuroItemMetrics.defaultSize,
+        mediaSize: OuroItemMediaSize = OuroItemMetrics.defaultMediaSize,
+        onPress: (() -> Void)? = nil,
+        @ViewBuilder media: () -> Media,
+        @ViewBuilder actions: () -> Actions
+    ) {
+        self.init(title, description: description, fill: fill, variant: variant, size: size, mediaSize: mediaSize, onPress: onPress,
+                  hasMedia: Media.self != EmptyView.self, hasActions: Actions.self != EmptyView.self, media: media(), content: nil, actions: actions())
+    }
+
+    /// A row in a colour of the app's own, with content under its words, `fill`, as `#rrggbb`, the same in light and dark; nil draws the theme's row.
+    public init<Content: View>(
+        _ title: String,
+        description: String? = nil,
+        fill: String?,
+        variant: OuroItemVariant = OuroItemMetrics.defaultVariant,
+        size: OuroItemSize = OuroItemMetrics.defaultSize,
+        mediaSize: OuroItemMediaSize = OuroItemMetrics.defaultMediaSize,
+        onPress: (() -> Void)? = nil,
+        @ViewBuilder media: () -> Media,
+        @ViewBuilder content: () -> Content,
+        @ViewBuilder actions: () -> Actions
+    ) {
+        self.init(title, description: description, fill: fill, variant: variant, size: size, mediaSize: mediaSize, onPress: onPress,
+                  hasMedia: Media.self != EmptyView.self, hasActions: Actions.self != EmptyView.self, media: media(),
+                  content: Content.self == EmptyView.self ? nil : AnyView(content()), actions: actions())
+    }
+
     /// For a row whose parts are known only when it is drawn, as an app's own screen's are.
     package init(
         _ title: String,
         description: String?,
+        fill: String? = nil,
         variant: OuroItemVariant,
         size: OuroItemSize,
         mediaSize: OuroItemMediaSize,
@@ -228,6 +311,8 @@ public struct OuroItem<Media: View, Actions: View>: View {
         if onPress != nil { OuroAccessibleName.check(host?.spokenTitle ?? title, as: "OuroItem's title") }
         self.title = title
         self.description = description
+        assert(fill.map(OuroFillColors.isColor) ?? true, "OuroItem's fill is # and six hex digits, such as #4eac63.")
+        self.fill = fill.flatMap { OuroFillColors.isColor($0) ? $0 : nil }
         self.variant = variant
         self.size = size
         self.mediaSize = mediaSize
@@ -240,7 +325,7 @@ public struct OuroItem<Media: View, Actions: View>: View {
         self.host = host
     }
 
-    private var inset: CGFloat { OuroItemMetrics.horizontalInset(variant, pressable: onPress != nil) }
+    private var inset: CGFloat { fill != nil ? OuroItemMetrics.fillInset : OuroItemMetrics.horizontalInset(variant, pressable: onPress != nil) }
 
     /// What only shows something in this row gives its tap to this row, or to the pressable row this one is in.
     private var letsTapsThrough: Bool { onPress != nil || isInPressableRow }
@@ -248,14 +333,21 @@ public struct OuroItem<Media: View, Actions: View>: View {
     /// Only the row's own fill and words fade: a caller's media and actions keep their own motion.
     private var fade: Animation? { OuroMotion.pressShadeStep(reduceMotion: reduceMotion).animation }
 
+    /// What the row's content and actions are drawn on, when that is a fill.
+    private var filled: OuroOnFill? {
+        fill.flatMap { OuroFillColors($0, moreContrast: contrast == .increased) }?.pair(on: onFill?.page ?? theme) ?? onFill
+    }
+
     private var state: OuroItemState {
         guard onPress != nil, isEnabled else { return .rest }
         return heldState ?? (wordsHeld || areaHeld ? .pressed : hovering ? .hover : .rest)
     }
 
     public var body: some View {
-        let style = OuroHXStyle(theme: theme, scheme: scheme, contrast: contrast)
-        let palette = OuroItemPalette(style: style)
+        let style = OuroHXStyle(theme: theme, scheme: scheme, contrast: contrast, onFill: onFill)
+        let palette = OuroItemPalette(style: style, fill: fill)
+        let filled = self.filled
+        let isFilled = fill != nil
         let shape = RoundedRectangle(cornerRadius: theme.radius(OuroItemMetrics.radius), style: .continuous)
         let lifted = hasMedia && OuroItemMetrics.liftsMedia(mediaSize, at: typeSize)
         let stacked = OuroItemMetrics.stacksActions(at: typeSize)
@@ -301,18 +393,25 @@ public struct OuroItem<Media: View, Actions: View>: View {
         .padding(.horizontal, inset)
         .frame(minHeight: onPress == nil ? nil : OuroItemMetrics.pressableMinimumHeight)
         .overlay {
-            if variant == .outline {
+            if variant == .outline, !isFilled {
                 shape.strokeBorder(Color(palette.line), lineWidth: OuroButtonMetrics.outlineWidth(contrast: contrast)).allowsHitTesting(false)
+            }
+            // A row that is itself on a fill has no other colour to take under a pointer.
+            if filled != nil, onPress != nil, wordsFocused || (!isFilled && state == .hover) {
+                shape.strokeBorder(Color(palette.title), lineWidth: OuroChoiceMetrics.focusRingWidth).allowsHitTesting(false)
+                    .accessibilityHidden(true)
             }
         }
         .background {
-            if let onPress {
-                RoundedRectangle(cornerRadius: theme.radius(OuroItemMetrics.fillRadius(variant)), style: .continuous)
-                    .fill(Color(state == .pressed ? palette.pressedFill : palette.hoverFill))
-                    .opacity(state == .rest ? 0 : 1)
+            if onPress != nil || isFilled {
+                RoundedRectangle(cornerRadius: isFilled && variant == .plain ? 0 : theme.radius(OuroItemMetrics.fillRadius(variant)), style: .continuous)
+                    .fill(Color(isFilled && state == .rest ? palette.surface : state == .pressed ? palette.pressedFill : palette.hoverFill))
+                    .opacity(isFilled || (state != .rest && onFill == nil) ? 1 : 0)
                     .animation(fade, value: state)
                     .allowsHitTesting(false)
                     .ignoresSafeArea(edges: isOnEdgePage && variant == .plain ? .horizontal : [])
+            }
+            if let onPress {
                 OuroItemPressArea(isHeld: $areaHeld, onPress: onPress)
                     .ignoresSafeArea(edges: isOnEdgePage && variant == .plain ? .horizontal : [])
             }
@@ -320,6 +419,7 @@ public struct OuroItem<Media: View, Actions: View>: View {
         .onHover { hovering = $0 }
         .accessibilityElement(children: .contain)
         .containerValue(\.ouroItemIsPressable, variant == .plain ? onPress != nil : nil)
+        .containerValue(\.ouroItemIsFilled, isFilled)
     }
 
     private func words(_ palette: OuroItemPalette, _ state: OuroItemState) -> some View {
@@ -352,7 +452,8 @@ public struct OuroItem<Media: View, Actions: View>: View {
                     .padding(reach)
                     .contentShape(Rectangle())
             }
-                .buttonStyle(OuroItemPressStyle(isHeld: $wordsHeld))
+                .buttonStyle(OuroItemPressStyle(isHeld: $wordsHeld, isFocused: $wordsFocused))
+                .focusEffectDisabled(filled != nil)
                 .accessibilityElement(children: .combine)
                 .accessibilityLabel(host?.spokenTitle ?? title)
                 .accessibilityValue(description ?? "")
@@ -374,6 +475,7 @@ public struct OuroItem<Media: View, Actions: View>: View {
         let shape = RoundedRectangle(cornerRadius: theme.radius(OuroItemMetrics.mediaRadius(mediaSize)), style: .continuous)
         if mediaSize == .icon {
             media
+                .ouroOnFill(filled?.swapped)
                 .font(.title3)
                 .foregroundStyle(Color(palette.icon))
                 // The tile keeps its 40 points at every text size, and past this what is in it would leave it.
@@ -383,11 +485,13 @@ public struct OuroItem<Media: View, Actions: View>: View {
                 .accessibilityHidden(true)
         } else if lifted {
             media
+                .ouroOnFill(filled)
                 .frame(maxWidth: .infinity)
                 .aspectRatio(4 / 3, contentMode: .fit)
                 .clipShape(shape)
         } else {
             media
+                .ouroOnFill(filled)
                 .frame(width: side, height: side)
                 .clipShape(shape)
         }
@@ -395,7 +499,8 @@ public struct OuroItem<Media: View, Actions: View>: View {
 
     /// The fill behind the content and the actions. At rest it is the one this row is on, or nil on the page.
     private var rowFill: Color.Resolved? {
-        let palette = OuroItemPalette(style: OuroHXStyle(theme: theme, scheme: scheme, contrast: contrast))
+        guard filled == nil else { return nil }
+        let palette = OuroItemPalette(style: OuroHXStyle(theme: theme, scheme: scheme, contrast: contrast, onFill: onFill))
         return switch state {
         case .rest: fillAround
         case .hover: palette.hoverFill
@@ -415,12 +520,14 @@ public struct OuroItem<Media: View, Actions: View>: View {
 
     private var actionsRow: some View {
         HStack(spacing: 8) { actions }
+            .ouroOnFill(filled)
             .environment(\.ouroLetsTapsThrough, letsTapsThrough)
             .environment(\.ouroRowFill, rowFill)
     }
 
     private func contentView(_ content: AnyView) -> some View {
         VStack(alignment: .leading, spacing: OuroItemMetrics.stackSpacing) { content }
+            .ouroOnFill(filled)
             .frame(maxWidth: .infinity, alignment: .leading)
             .environment(\.ouroLetsTapsThrough, letsTapsThrough)
             .environment(\.ouroRowFill, rowFill)
@@ -492,19 +599,35 @@ extension EnvironmentValues {
 extension ContainerValues {
     /// Whether a plain row can be pressed, for the group it is in; nil for an `outline` row and for anything else.
     @Entry var ouroItemIsPressable: Bool?
+    /// Whether a row has a fill of the app's own, for the group it is in.
+    @Entry var ouroItemIsFilled = false
 }
 
 /// Says when its button is held, and leaves the drawing to the row, whose fill is behind all of it.
 private struct OuroItemPressStyle: ButtonStyle {
     @Binding var isHeld: Bool
+    @Binding var isFocused: Bool
     @Environment(\.isEnabled) private var isEnabled
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
+            .modifier(OuroTellsFocus(isFocused: $isFocused))
             .opacity(isEnabled ? 1 : 0.5)
             .onChange(of: configuration.isPressed) { _, held in isHeld = held }
             // A press can take its own button away (an `onPress` that becomes nil), and then nothing says it let go.
             .onDisappear { isHeld = false }
+    }
+}
+
+/// Says when the button its label is in has the keyboard's focus.
+private struct OuroTellsFocus: ViewModifier {
+    @Binding var isFocused: Bool
+    @Environment(\.isFocused) private var focused
+
+    func body(content: Content) -> some View {
+        content
+            .onChange(of: focused, initial: true) { _, now in if isFocused != now { isFocused = now } }
+            .onDisappear { isFocused = false }
     }
 }
 
@@ -522,7 +645,7 @@ private struct OuroItemPressArea: View {
         Button(action: onPress) {
             Color.clear.contentShape(Rectangle())
         }
-            .buttonStyle(OuroItemPressStyle(isHeld: $isHeld))
+            .buttonStyle(OuroItemPressStyle(isHeld: $isHeld, isFocused: .constant(false)))
             .focusable(false)
             .accessibilityHidden(true)
     }
@@ -539,6 +662,18 @@ extension OuroItem where Media == EmptyView, Actions == EmptyView {
     ) {
         self.init(title, description: description, variant: variant, size: size, onPress: onPress, media: { EmptyView() }, actions: { EmptyView() })
     }
+
+    /// A row with a title and a description, in a colour of the app's own, `fill`, as `#rrggbb`; nil draws the theme's row.
+    public init(
+        _ title: String,
+        description: String? = nil,
+        fill: String?,
+        variant: OuroItemVariant = OuroItemMetrics.defaultVariant,
+        size: OuroItemSize = OuroItemMetrics.defaultSize,
+        onPress: (() -> Void)? = nil
+    ) {
+        self.init(title, description: description, fill: fill, variant: variant, size: size, onPress: onPress, media: { EmptyView() }, actions: { EmptyView() })
+    }
 }
 
 extension OuroItem where Media == EmptyView {
@@ -552,6 +687,19 @@ extension OuroItem where Media == EmptyView {
         @ViewBuilder actions: () -> Actions
     ) {
         self.init(title, description: description, variant: variant, size: size, onPress: onPress, media: { EmptyView() }, actions: actions)
+    }
+
+    /// A row with trailing actions and no media, in a colour of the app's own, `fill`, as `#rrggbb`; nil draws the theme's row.
+    public init(
+        _ title: String,
+        description: String? = nil,
+        fill: String?,
+        variant: OuroItemVariant = OuroItemMetrics.defaultVariant,
+        size: OuroItemSize = OuroItemMetrics.defaultSize,
+        onPress: (() -> Void)? = nil,
+        @ViewBuilder actions: () -> Actions
+    ) {
+        self.init(title, description: description, fill: fill, variant: variant, size: size, onPress: onPress, media: { EmptyView() }, actions: actions)
     }
 }
 
@@ -567,6 +715,20 @@ extension OuroItem where Media == Image {
         @ViewBuilder actions: () -> Actions
     ) {
         self.init(title, description: description, variant: variant, size: size, mediaSize: .icon, onPress: onPress, media: { Image(systemName: systemImage) }, actions: actions)
+    }
+
+    /// A row led by an SF Symbol in an icon tile, in a colour of the app's own, `fill`, as `#rrggbb`; nil draws the theme's row.
+    public init(
+        _ title: String,
+        description: String? = nil,
+        systemImage: String,
+        fill: String?,
+        variant: OuroItemVariant = OuroItemMetrics.defaultVariant,
+        size: OuroItemSize = OuroItemMetrics.defaultSize,
+        onPress: (() -> Void)? = nil,
+        @ViewBuilder actions: () -> Actions
+    ) {
+        self.init(title, description: description, fill: fill, variant: variant, size: size, mediaSize: .icon, onPress: onPress, media: { Image(systemName: systemImage) }, actions: actions)
     }
 }
 
@@ -584,6 +746,21 @@ extension OuroItem where Media == Image {
     ) {
         self.init(title, description: description, variant: variant, size: size, mediaSize: .icon, onPress: onPress, media: { Image(systemName: systemImage) }, content: content, actions: actions)
     }
+
+    /// A row led by an SF Symbol in an icon tile, with content under its words, in a colour of the app's own, `fill`, as `#rrggbb`; nil draws the theme's row.
+    public init<Content: View>(
+        _ title: String,
+        description: String? = nil,
+        systemImage: String,
+        fill: String?,
+        variant: OuroItemVariant = OuroItemMetrics.defaultVariant,
+        size: OuroItemSize = OuroItemMetrics.defaultSize,
+        onPress: (() -> Void)? = nil,
+        @ViewBuilder content: () -> Content,
+        @ViewBuilder actions: () -> Actions
+    ) {
+        self.init(title, description: description, fill: fill, variant: variant, size: size, mediaSize: .icon, onPress: onPress, media: { Image(systemName: systemImage) }, content: content, actions: actions)
+    }
 }
 
 extension OuroItem where Media == Image, Actions == EmptyView {
@@ -597,6 +774,19 @@ extension OuroItem where Media == Image, Actions == EmptyView {
         onPress: (() -> Void)? = nil
     ) {
         self.init(title, description: description, variant: variant, size: size, mediaSize: .icon, onPress: onPress, media: { Image(systemName: systemImage) }, actions: { EmptyView() })
+    }
+
+    /// A row led by an SF Symbol in an icon tile, with no actions, in a colour of the app's own, `fill`, as `#rrggbb`; nil draws the theme's row.
+    public init(
+        _ title: String,
+        description: String? = nil,
+        systemImage: String,
+        fill: String?,
+        variant: OuroItemVariant = OuroItemMetrics.defaultVariant,
+        size: OuroItemSize = OuroItemMetrics.defaultSize,
+        onPress: (() -> Void)? = nil
+    ) {
+        self.init(title, description: description, fill: fill, variant: variant, size: size, mediaSize: .icon, onPress: onPress, media: { Image(systemName: systemImage) }, actions: { EmptyView() })
     }
 }
 
@@ -621,6 +811,7 @@ public struct OuroItemGroup<Content: View>: View {
     @Environment(\.ouroTheme) private var theme
     @Environment(\.colorScheme) private var scheme
     @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.ouroOnFill) private var onFill
 
     public init(_ label: String? = nil, variant: OuroItemGroupVariant = OuroItemMetrics.defaultGroupVariant, ordered: Bool = false, empty: String? = nil, @ViewBuilder content: () -> Content) {
         if let label { OuroAccessibleName.check(label, as: "OuroItemGroup's label") }
@@ -642,12 +833,12 @@ public struct OuroItemGroup<Content: View>: View {
     }
 
     public var body: some View {
-        let palette = OuroItemPalette(style: OuroHXStyle(theme: theme, scheme: scheme, contrast: contrast))
+        let palette = OuroItemPalette(style: OuroHXStyle(theme: theme, scheme: scheme, contrast: contrast, onFill: onFill))
         let width = OuroButtonMetrics.outlineWidth(contrast: contrast)
         let shape = RoundedRectangle(cornerRadius: theme.radius(OuroItemMetrics.radius), style: .continuous)
         Group(subviews: content) { rows in
             // One pressable row starts its words 12 points in, so the label and the other plain rows start there too.
-            let inset = rows.contains { $0.containerValues.ouroItemIsPressable == true } ? OuroItemMetrics.pressableInset : 0
+            let inset = rows.contains { $0.containerValues.ouroItemIsPressable == true && !$0.containerValues.ouroItemIsFilled } ? OuroItemMetrics.pressableInset : 0
             VStack(alignment: .leading, spacing: 8) {
                 if let label {
                     Text(label)
@@ -666,25 +857,66 @@ public struct OuroItemGroup<Content: View>: View {
         }
     }
 
+    /// The room between the group's frame and what is in it, which a filled row goes through.
+    private var frameInset: CGFloat { variant == .outline ? OuroItemMetrics.outlineInset : 0 }
+
+    /// Whether a row reaches both sides of the group: a `plain` one on a fill of the app's own.
+    private func fillsWidth(_ row: Subview) -> Bool { row.containerValues.ouroItemIsFilled && row.containerValues.ouroItemIsPressable != nil }
+
+    /// A divided group's filled rows are told apart by their colours.
+    private func hasLine(between row: Subview, and next: Subview) -> Bool {
+        switch variant {
+        case .plain: false
+        case .outline: true
+        case .divided: !row.containerValues.ouroItemIsFilled && !next.containerValues.ouroItemIsFilled
+        }
+    }
+
     private func list(_ rows: SubviewsCollection, inset: CGFloat, palette: OuroItemPalette, width: CGFloat, shape: RoundedRectangle) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
                 row.modifier(OuroItemPosition(words: ordered ? OuroItemMetrics.position(index, of: rows.count) : nil))
-                    .padding(.horizontal, row.containerValues.ouroItemIsPressable == false ? inset : 0)
-                if variant != .plain, index < rows.count - 1 {
+                    .padding(.horizontal, fillsWidth(row) ? 0 : frameInset + (row.containerValues.ouroItemIsPressable == false ? inset : 0))
+                    .modifier(OuroItemGroupCorners(shape: shape, isClipped: variant == .outline && fillsWidth(row), isFirst: index == 0, isLast: index == rows.count - 1))
+                if index < rows.count - 1, hasLine(between: row, and: rows[index + 1]) {
                     Rectangle()
                         .fill(Color(palette.line))
                         .frame(height: width)
+                        .padding(.horizontal, frameInset)
                         .accessibilityHidden(true)
                 }
             }
         }
-        .padding(.horizontal, variant == .outline ? OuroItemMetrics.outlineInset : 0)
         .overlay {
             if variant == .outline { shape.strokeBorder(Color(palette.line), lineWidth: width).allowsHitTesting(false) }
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text(label ?? ""))
+    }
+}
+
+/// Cuts a filled row at the top or the bottom of an outlined group to the group's corners, and leaves the others alone.
+private struct OuroItemGroupCorners: ViewModifier {
+    let shape: RoundedRectangle
+    let isClipped: Bool
+    let isFirst: Bool
+    let isLast: Bool
+
+    func body(content: Content) -> some View {
+        content.clipShape(OuroItemGroupCut(radius: shape.cornerSize.width, top: isClipped && isFirst, bottom: isClipped && isLast))
+    }
+}
+
+private struct OuroItemGroupCut: Shape {
+    let radius: CGFloat
+    let top: Bool
+    let bottom: Bool
+
+    func path(in rect: CGRect) -> Path {
+        // Far past the row where nothing is cut, so a control's focus ring still shows.
+        guard top || bottom else { return Path(rect.insetBy(dx: -1000, dy: -1000)) }
+        return UnevenRoundedRectangle(topLeadingRadius: top ? radius : 0, bottomLeadingRadius: bottom ? radius : 0,
+                                      bottomTrailingRadius: bottom ? radius : 0, topTrailingRadius: top ? radius : 0, style: .continuous).path(in: rect)
     }
 }
 
@@ -707,11 +939,12 @@ private struct OuroItemGroupEmptyText: View {
     @Environment(\.ouroTheme) private var theme
     @Environment(\.colorScheme) private var scheme
     @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.ouroOnFill) private var onFill
 
     var body: some View {
         Text(words)
             .font(.subheadline)
-            .foregroundStyle(Color(OuroItemPalette(style: OuroHXStyle(theme: theme, scheme: scheme, contrast: contrast)).description))
+            .foregroundStyle(Color(OuroItemPalette(style: OuroHXStyle(theme: theme, scheme: scheme, contrast: contrast, onFill: onFill)).description))
             .fixedSize(horizontal: false, vertical: true)
     }
 }

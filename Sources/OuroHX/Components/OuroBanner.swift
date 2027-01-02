@@ -25,6 +25,11 @@ public struct OuroBannerPalette: Sendable {
     public var surface: Color.Resolved
 
     public init(tone: OuroTone, style: OuroHXStyle) {
+        if let pair = style.onFill {
+            surface = pair.words
+            (title, description, icon, border) = (pair.surface, pair.surface, pair.surface, pair.words)
+            return
+        }
         let c = style.colors
         let background = OuroInk.r(c.background)
         let toneColour = OuroInk.r(tone.fill(c).fill)
@@ -109,6 +114,7 @@ public struct OuroBanner<Action: View>: View {
     @Environment(\.ouroTheme) private var theme
     @Environment(\.colorScheme) private var scheme
     @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.ouroOnFill) private var onFill
     @Environment(\.ouroTouchTarget) private var touchTarget
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -137,7 +143,7 @@ public struct OuroBanner<Action: View>: View {
     }
 
     public var body: some View {
-        let p = OuroBannerPalette(tone: tone, style: OuroHXStyle(theme: theme, scheme: scheme, contrast: contrast))
+        let p = OuroBannerPalette(tone: tone, style: OuroHXStyle(theme: theme, scheme: scheme, contrast: contrast, onFill: onFill))
         Group {
             if typeSize.isAccessibilitySize {
                 // At the accessibility sizes the words get the whole width: the icon and the close button share a row
@@ -206,7 +212,7 @@ extension OuroBanner {
                 }
             }
             .accessibilityElement(children: .combine)
-            if Action.self != EmptyView.self { action }
+            if Action.self != EmptyView.self { action.ouroOnFill(onFill?.swapped) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -219,9 +225,11 @@ extension OuroBanner {
                     .dynamicTypeSize(...OuroBannerMetrics.largestIconSize)
                     .foregroundStyle(Color(p.description))
                     .frame(width: max(OuroBannerMetrics.dismissTarget, touchTarget), height: max(OuroBannerMetrics.dismissTarget, touchTarget))
+                    .modifier(OuroOnFillMarks(shape: Circle().inset(by: 6), edge: onFill == nil ? nil : p.description, onFill: onFill?.swapped))
                     .contentShape(Rectangle())
             }
             .buttonStyle(.ouroPress)
+            .focusEffectDisabled(onFill != nil)
             .accessibilityLabel(dismissLabel)
             .padding(.trailing, -12)
             .padding(.vertical, -12)

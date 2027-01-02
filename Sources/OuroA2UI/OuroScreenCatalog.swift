@@ -118,11 +118,12 @@ public struct OuroScreenCatalog: Sendable, Equatable {
             A2UIProp(name: "variant", description: "plain has no frame, for rows in a group; outline is a bordered box for a row on its own.", required: false, kind: .enumeration(values: ["plain", "outline"], default: "plain")),
             A2UIProp(name: "size", description: "Space above and below the words.", required: false, kind: .enumeration(values: ["md", "sm"], default: "md")),
             A2UIProp(name: "mediaSize", description: "icon is a muted tile for a symbol or one emoji, hidden from assistive technology; sm, md and lg are pictures.", required: false, kind: .enumeration(values: ["icon", "sm", "md", "lg"], default: "sm")),
+            A2UIProp(name: "fill", description: "A colour of the app's own behind the row, such as #4eac63, the same in light and dark. The kit draws the words black or white, whichever reads better on it.", required: false, kind: .string),
             A2UIProp(name: "pressable", description: "Pressing the row opens something. Left out, it only shows things, and its actions can still be pressed.", required: false, kind: .boolean(default: false)),
             A2UIProp(name: "media", description: "The id of the child that goes before the words. It only shows something.", required: false, kind: .string),
             A2UIProp(name: "actions", description: "The ids of the children that go after the words, in order.", required: false, kind: .strings),
             A2UIProp(name: "children", description: "Its media, its actions and its content. The content goes under the words, in this order; where the others are in the list changes nothing.", required: false, kind: .children),
-        ]), events: [("press", [])], namedBy: "title", slots: ["media", "actions"], showsOnly: ["media"])),
+        ]), events: [("press", [])], namedBy: "title", slots: ["media", "actions"], showsOnly: ["media"], colors: ["fill"])),
         ("Screen.Page", OuroScreenPart(A2UIComponentSpec(description: "A whole screen: a bar with its title, and under it what it holds, which scrolls and can be refreshed. It is the root of its tree.", props: [
             A2UIProp(name: "title", description: "The page's name, in the bar.", required: true, kind: .string),
             A2UIProp(name: "fill", description: "A colour of the app's own for the bar, such as #6b3f1d, the same in light and dark. The kit draws what is on it black or white, whichever reads better.", required: false, kind: .string),

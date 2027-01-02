@@ -196,7 +196,7 @@ private struct OuroScreenItem: View {
         let actions = after.compactMap { id in node.children.first { bytes($0.id) == id } }
         let content = node.children.filter { bytes($0.id) != first && !after.contains(bytes($0.id)) }
         let size = OuroItemMediaSize(rawValue: node.text("mediaSize")) ?? OuroItemMetrics.defaultMediaSize
-        OuroItem(node.text("title"), description: node.props["description"]?.string, variant: OuroItemVariant(rawValue: node.text("variant")) ?? .plain,
+        OuroItem(node.text("title"), description: node.props["description"]?.string, fill: node.props["fill"]?.string, variant: OuroItemVariant(rawValue: node.text("variant")) ?? .plain,
                  size: OuroItemSize(rawValue: node.text("size")) ?? .md, mediaSize: size,
                  onPress: node.props["pressable"] == .bool(true) ? { pressed(.ofButtonAction()) } : nil,
                  hasMedia: media != nil, hasActions: !actions.isEmpty,

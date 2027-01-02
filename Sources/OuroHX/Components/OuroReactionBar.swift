@@ -39,6 +39,13 @@ public struct OuroReactionBarPalette: Sendable {
     public var surface: Color.Resolved
 
     public init(style: OuroHXStyle) {
+        if let pair = style.onFill {
+            // The person's own is a surface, and the others are an edge on the fill.
+            (surface, label, edge, ring) = (pair.surface, pair.words, pair.words, pair.words)
+            fill = Color.Resolved(red: 0, green: 0, blue: 0, opacity: 0)
+            (mineFill, mineLabel, mineEdge) = (pair.words, pair.surface, pair.words)
+            return
+        }
         let c = style.colors
         let page = OuroInk.r(c.background)
         let graphic = style.contrast == .increased ? OuroColor.increasedLineContrast : 3
@@ -155,6 +162,7 @@ public struct OuroReactionBar: View {
     @Environment(\.ouroTheme) private var theme
     @Environment(\.colorScheme) private var scheme
     @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.ouroOnFill) private var onFill
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.displayScale) private var scale
     @ScaledMetric(relativeTo: .body) private var emojiSide: CGFloat = 24
@@ -188,7 +196,7 @@ public struct OuroReactionBar: View {
         if shown.isEmpty {
             EmptyView()
         } else {
-            let palette = OuroReactionBarPalette(style: OuroHXStyle(theme: theme, scheme: scheme, contrast: contrast))
+            let palette = OuroReactionBarPalette(style: OuroHXStyle(theme: theme, scheme: scheme, contrast: contrast, onFill: onFill))
             OuroReactionFlow(spacing: OuroReactionBarMetrics.spacing, scale: scale) {
                 ForEach(shown) { reaction in pill(reaction, palette) }
                 if onReact != nil, let onMore { more(onMore, palette) }
@@ -233,10 +241,12 @@ public struct OuroReactionBar: View {
                 onReact(reaction.key)
             } label: {
                 face(reaction, palette)
+                    .modifier(OuroOnFillMarks(shape: Capsule(style: .continuous), edge: onFill == nil ? nil : reaction.mine ? palette.mineLabel : palette.label, onFill: onFill))
                     .frame(minWidth: OuroReactionBarMetrics.targetHeight(.current), minHeight: OuroReactionBarMetrics.targetHeight(.current))
                     .contentShape(Rectangle())
             }
             .buttonStyle(.ouroPress)
+            .focusEffectDisabled(onFill != nil)
             .help(disabledReason ?? reaction.tooltip ?? reaction.name)
             .accessibilityLabel(Text(OuroReactionBarMetrics.name(reaction, readOnly: false)))
             .accessibilityHint(Text(disabledReason ?? ""))
@@ -258,10 +268,12 @@ public struct OuroReactionBar: View {
                 .frame(minHeight: OuroReactionBarMetrics.pillHeight)
                 .background(Color(palette.fill), in: Capsule(style: .continuous))
                 .overlay { Capsule(style: .continuous).strokeBorder(Color(palette.edge), lineWidth: 1) }
+                .modifier(OuroOnFillMarks(shape: Capsule(style: .continuous), edge: onFill == nil ? nil : palette.label, onFill: onFill))
                 .frame(minWidth: OuroReactionBarMetrics.targetHeight(.current), minHeight: OuroReactionBarMetrics.targetHeight(.current))
                 .contentShape(Rectangle())
         }
         .buttonStyle(.ouroPress)
+            .focusEffectDisabled(onFill != nil)
         .help(moreLabel)
         .accessibilityLabel(Text(moreLabel))
         .accessibilityValue(Text(moreOpen ? "Expanded" : "Collapsed"))

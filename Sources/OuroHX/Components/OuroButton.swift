@@ -82,6 +82,15 @@ public struct OuroButtonPalette: Sendable {
     /// `action` is the app's main-action colours (``OuroAction``, web's `--ouro-action`): only a solid primary
     /// button, the page's main action, takes them.
     public init(tone: OuroTone, variant: OuroButtonVariant, style: OuroHXStyle, isEnabled: Bool = true, action: OuroAction? = nil) {
+        if let pair = style.onFill {
+            // Two colours whatever the tone, and a disabled button keeps them: the button fades as a whole.
+            let isSurface = variant != .outline && variant != .plain
+            fill = isSurface ? pair.words : nil
+            surface = isSurface ? pair.words : pair.surface
+            label = isSurface ? pair.surface : pair.words
+            border = variant == .outline ? pair.words : nil
+            return
+        }
         let c = style.colors
         let action = tone == .primary && variant == .solid ? action : nil
         if !isEnabled, let action, let disabled = action.disabledFill {
@@ -175,6 +184,9 @@ public enum OuroButtonMetrics {
     /// the chip where a theme's tone is close to its muted grey.
     public static let disabledOutlineContrast = 1.5
 
+    /// A disabled button on a fill keeps its two colours and fades, as a disabled row's words do.
+    static let onFillDisabledOpacity = 0.5
+
     /// The room at each end of a plain button's words in what is drawn behind them: its press shade, or its disabled chip.
     static let plainRoom: CGFloat = 8
 
@@ -260,6 +272,7 @@ public struct OuroButtonStyle: ButtonStyle {
         @Environment(\.ouroTheme) private var theme
         @Environment(\.colorScheme) private var scheme
         @Environment(\.colorSchemeContrast) private var contrast
+        @Environment(\.ouroOnFill) private var onFill
         @Environment(\.accessibilityReduceMotion) private var reduceMotion
         @Environment(\.isEnabled) private var environmentEnabled
         @Environment(\.ouroButtonLoading) private var loading
@@ -278,7 +291,7 @@ public struct OuroButtonStyle: ButtonStyle {
         private var isWords: Bool { style.variant == .plain && !style.iconOnly }
 
         var body: some View {
-            let look = OuroHXStyle(theme: theme, scheme: scheme, contrast: contrast)
+            let look = OuroHXStyle(theme: theme, scheme: scheme, contrast: contrast, onFill: onFill)
             let palette = OuroButtonPalette(tone: style.resolvedTone(for: configuration.role), variant: style.variant, style: look, isEnabled: isEnabled, action: (action ?? theme.action)?.colors(for: scheme))
                 .on(row: rowFill, look)
             let pressed = heldPress ?? configuration.isPressed
@@ -316,8 +329,11 @@ public struct OuroButtonStyle: ButtonStyle {
                         .padding(.horizontal, isWords && !fills ? -OuroButtonMetrics.plainRoom : 0)
                         .animation(OuroMotion.pressShadeStep(reduceMotion: reduceMotion).animation, value: pressed)
                 }
-                .modifier(GlassIfNeeded(enabled: style.variant == .glass, interactive: isEnabled, shape: shape,
+                .modifier(OuroOnFillMarks(shape: OuroReaching(shape: shape, sides: isWords && !fills ? OuroButtonMetrics.plainRoom : 0),
+                                          edge: onFill == nil ? nil : palette.label, onFill: onFill))
+                .modifier(GlassIfNeeded(enabled: style.variant == .glass && onFill == nil, interactive: isEnabled, shape: shape,
                                         page: Color(palette.surface), scheme: scheme))
+                .opacity(onFill != nil && !isEnabled ? OuroButtonMetrics.onFillDisabledOpacity : 1)
                 .scaleEffect(OuroButtonMetrics.pressScale(isPressed: pressed, reduceMotion: reduceMotion))
                 // Springs both ways, critically damped, landing where web's 160 ms ease out does; a spring picks up
                 // from wherever the press had got to rather than restarting.
@@ -331,7 +347,7 @@ public struct OuroButtonStyle: ButtonStyle {
 
         @ViewBuilder
         private func background(_ p: OuroButtonPalette, shape: AnyShape, pressed: Bool) -> some View {
-            let layer = Color(p.label).opacity(pressed ? 0.12 : 0)
+            let layer = Color(p.label).opacity(pressed && onFill == nil ? 0.12 : 0)
             let w = OuroButtonMetrics.outlineWidth(contrast: contrast)
             if let fill = p.fill {
                 shape.fill(Color(fill)).overlay(shape.fill(layer)).overlay {
@@ -526,6 +542,7 @@ public struct OuroButton<Label: View>: View {
     private let loadingLabel: String
     @Environment(\.isEnabled) private var outerEnabled
     private let haptic: OuroHapticMoment?
+    @Environment(\.ouroOnFill) private var onFill
     @State private var presses = 0
 
     /// A button with any label, named `name`: what VoiceOver says and Voice Control listens for. A label may show no
@@ -601,6 +618,8 @@ public struct OuroButton<Label: View>: View {
                 .overlay { if loading { OuroBusySpinner() } }
         }
         .buttonStyle(style)
+        // On a fill the style draws the ring, in a colour that shows there.
+        .focusEffectDisabled(onFill != nil)
         .ouroReturnPresses {
             // Focus can still be here for a moment after the button turns busy: a second Return mustn't act twice.
             guard !loading, outerEnabled else { return }
@@ -687,6 +706,14 @@ struct WordsRoom {
 
 /// A capsule at the height it is drawn: ends of ``OuroButtonMetrics/pillRadius(height:)``, drawn as a squircle
 /// (`.continuous`) like every Ouro corner.
+/// A shape drawn past its frame at each side.
+struct OuroReaching: Shape {
+    let shape: AnyShape
+    let sides: CGFloat
+
+    func path(in rect: CGRect) -> Path { shape.path(in: rect.insetBy(dx: -sides, dy: 0)) }
+}
+
 struct PillShape: Shape {
     var words: WordsRoom?
 

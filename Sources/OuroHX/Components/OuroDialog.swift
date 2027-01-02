@@ -312,6 +312,7 @@ private struct OuroDialogPresenter<Dialog: View>: ViewModifier {
                             .onTapGesture { if dismissOnOutsidePress { close(.outsidePress) } }
                             .accessibilityHidden(true)
                         dialog(close)
+                            .ouroOverPage()
                             #if os(macOS)
                             .environment(\.ouroFocusEdges, focusReturn.edges)
                             #endif

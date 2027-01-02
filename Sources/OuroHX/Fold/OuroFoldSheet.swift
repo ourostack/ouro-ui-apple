@@ -100,6 +100,7 @@ private struct OuroFoldSheetModifier<SheetContent: View>: ViewModifier {
         let scope = self.scope
         item.make = { page in
             AnyView(OuroFoldSheetCard(page: page, surface: surface, closeLabel: closeLabel, sheet: item, content: sheetContent)
+                .ouroOverPage()
                 .environment(\.ouroKeptScope, scope)
                 .environment(\.self, item.around.withLockUnchecked { $0 }))
         }
@@ -150,6 +151,7 @@ private struct OuroFoldSheetModifier<SheetContent: View>: ViewModifier {
             .sheet(isPresented: Binding(get: { isPresented && !onBookPage && !waits }, set: { if !$0, !bookSheet.onPage, !bookSheet.gone { isPresented = false; bookSheet.closesNext() } }),
                    onDismiss: { if !isPresented { reportDismissal() } }) {
                 sheetContent()
+                    .ouroOverPage()
                     .environment(\.ouroFoldSheetClose, OuroFoldSheetClose(sheet: bookSheet))
                     .environment(\.ouroKeptScope, scope)
                     .ouroMacSheetRoom()

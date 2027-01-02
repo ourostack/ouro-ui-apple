@@ -77,6 +77,7 @@ public struct OuroBadge: View {
     @Environment(\.ouroTheme) private var theme
     @Environment(\.colorScheme) private var scheme
     @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.ouroOnFill) private var onFill
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.ouroLetsTapsThrough) private var letsTapsThrough
     @Environment(\.ouroRowFill) private var rowFill
@@ -89,7 +90,7 @@ public struct OuroBadge: View {
     }
 
     public var body: some View {
-        let look = OuroHXStyle(theme: theme, scheme: scheme, contrast: contrast)
+        let look = OuroHXStyle(theme: theme, scheme: scheme, contrast: contrast, onFill: onFill)
         let palette = OuroBadgePalette(tone: tone, variant: variant, style: look).on(row: rowFill, look)
         let shape = RoundedRectangle(cornerRadius: theme.radius(OuroBadgeMetrics.radius), style: .continuous)
         let width = OuroButtonMetrics.outlineWidth(contrast: contrast)

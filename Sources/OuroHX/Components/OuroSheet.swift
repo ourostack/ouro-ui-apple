@@ -320,6 +320,7 @@ private struct OuroSheetModifier<SheetContent: View, Footer: View>: ViewModifier
         let scope = self.scope
         item.make = { page in
             AnyView(OuroSheetBody(title: title, description: description, hideTitle: hideTitle, detents: detents, closeLabel: closeLabel, close: close, content: sheetContent, footer: footer, bookPage: page)
+                .ouroOverPage()
                 .environment(\.ouroKeptScope, scope)
                 .environment(\.self, item.around.withLockUnchecked { $0 }))
         }
@@ -381,6 +382,7 @@ private struct OuroSheetModifier<SheetContent: View, Footer: View>: ViewModifier
             .sheet(isPresented: Binding(get: { shown && !onBookPage && !waits }, set: { if !$0, !bookSheet.onPage, !bookSheet.gone { shown = false; bookSheet.closesNext() } }),
                    onDismiss: { if !shown { focusReturn.restore(); reportDismissal() } }) {
                 OuroSheetBody(title: title, description: description, hideTitle: hideTitle, detents: detents, closeLabel: closeLabel, close: close, content: sheetContent, footer: footer)
+                    .ouroOverPage()
                     .environment(\.ouroTouchTarget, OuroSheetMetrics.touchTarget)
                     .environment(\.ouroFoldPosture, posture)
                     .environment(\.ouroKeptScope, scope)

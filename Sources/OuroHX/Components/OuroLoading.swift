@@ -19,6 +19,12 @@ public struct OuroLoadingPalette: Sendable {
     public var value: Color.Resolved
 
     public init(style: OuroHXStyle) {
+        if let pair = style.onFill {
+            surface = pair.surface
+            placeholder = OuroInk.tint(pair.words, over: pair.surface, OuroLoadingMetrics.onFillTint)
+            (track, label, value) = (placeholder, pair.words, pair.words)
+            return
+        }
         let c = style.colors
         let page = OuroInk.r(c.background)
         surface = page
@@ -31,7 +37,8 @@ public struct OuroLoadingPalette: Sendable {
     /// A tone's fill on the track and the page: 3:1, so the part that is done can be seen (WCAG 1.4.11). `secondary` is
     /// the muted foreground, as on web.
     public func fill(_ tone: OuroTone, style: OuroHXStyle) -> Color.Resolved {
-        OuroColor.push(OuroInk.r(tone == .secondary ? style.colors.mutedForeground : tone.fill(style.colors).fill), against: track, to: OuroColor.increasedLineContrast, alsoAgainst: surface)
+        if let pair = style.onFill { return pair.words }
+        return OuroColor.push(OuroInk.r(tone == .secondary ? style.colors.mutedForeground : tone.fill(style.colors).fill), against: track, to: OuroColor.increasedLineContrast, alsoAgainst: surface)
     }
 }
 
@@ -40,6 +47,8 @@ public enum OuroLoadingMetrics {
     public static let defaultSkeletonShape = OuroSkeletonShape.rect
     /// A placeholder is seen against the page, but stays quiet: 1.3:1.
     public static let placeholderContrast = 1.3
+    /// How much of the words' colour a placeholder or a track is on a fill of the app's own.
+    static let onFillTint = 0.2
     /// How long a placeholder waits before it breathes, as web: a fast load never flickers.
     public static let breatheDelay: Double = 1
     /// One breath, in and out.
@@ -129,6 +138,7 @@ public struct OuroSkeleton: View {
     @Environment(\.ouroTheme) private var theme
     @Environment(\.colorScheme) private var scheme
     @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.ouroOnFill) private var onFill
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     public init(
@@ -151,7 +161,7 @@ public struct OuroSkeleton: View {
     }
 
     public var body: some View {
-        let palette = OuroLoadingPalette(style: OuroHXStyle(theme: theme, scheme: scheme, contrast: contrast))
+        let palette = OuroLoadingPalette(style: OuroHXStyle(theme: theme, scheme: scheme, contrast: contrast, onFill: onFill))
         let fill = Color(palette.placeholder)
         Group {
             switch shape {
@@ -238,6 +248,7 @@ public struct OuroSpinner: View {
     @Environment(\.ouroTheme) private var theme
     @Environment(\.colorScheme) private var scheme
     @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.ouroOnFill) private var onFill
 
     public init(label: String = OuroLoadingMetrics.loadingLabel, size: OuroSpinnerSize = OuroLoadingMetrics.defaultSpinnerSize, tone: OuroTone? = nil) {
         OuroAccessibleName.check(label, as: "OuroSpinner's label")
@@ -247,12 +258,19 @@ public struct OuroSpinner: View {
     }
 
     public var body: some View {
-        let style = OuroHXStyle(theme: theme, scheme: scheme, contrast: contrast)
+        let style = OuroHXStyle(theme: theme, scheme: scheme, contrast: contrast, onFill: onFill)
         let side = OuroLoadingMetrics.spinnerSide(size)
-        ProgressView()
-            .progressViewStyle(.circular)
-            .controlSize(size == .lg ? .regular : .small)
-            .tint(tone.map { Color(OuroLoadingPalette(style: style).fill($0, style: style)) })
+        Group {
+            if let onFill {
+                // The system's is grey on a Mac whatever its tint.
+                OuroBusySpinner().font(.system(size: side * 0.8)).foregroundStyle(Color(onFill.words))
+            } else {
+                ProgressView()
+                    .progressViewStyle(.circular)
+                    .controlSize(size == .lg ? .regular : .small)
+                    .tint(tone.map { Color(OuroLoadingPalette(style: style).fill($0, style: style)) })
+            }
+        }
             .frame(width: side, height: side)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(Text(label))
@@ -286,6 +304,7 @@ public struct OuroProgress: View {
     @Environment(\.ouroTheme) private var theme
     @Environment(\.colorScheme) private var scheme
     @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.ouroOnFill) private var onFill
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     public init(
@@ -310,7 +329,7 @@ public struct OuroProgress: View {
     }
 
     public var body: some View {
-        let style = OuroHXStyle(theme: theme, scheme: scheme, contrast: contrast)
+        let style = OuroHXStyle(theme: theme, scheme: scheme, contrast: contrast, onFill: onFill)
         let palette = OuroLoadingPalette(style: style)
         let fraction = OuroLoadingMetrics.fraction(value, min: min, max: max)
         let text = OuroLoadingMetrics.valueText(value, min: min, max: max, indeterminateText: indeterminateText)

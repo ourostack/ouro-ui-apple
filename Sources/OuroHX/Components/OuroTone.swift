@@ -136,7 +136,9 @@ enum OuroInk {
     /// for 4.5; the margin is because Xcode's audit measures antialiased pixels, and read a soft button's label and a
     /// banner's description at exactly 4.5:1 as "Contrast nearly passed".
     static func readable(_ text: Color.Resolved, on surface: Color.Resolved, _ style: OuroHXStyle) -> Color.Resolved {
-        OuroColor.push(text, against: surface, to: target(style))
+        // A fill and its words are the only two colours on it, and already read on each other.
+        if let pair = style.onFill { return surface == pair.words ? pair.surface : pair.words }
+        return OuroColor.push(text, against: surface, to: target(style))
     }
 
     static func target(_ style: OuroHXStyle) -> Double {

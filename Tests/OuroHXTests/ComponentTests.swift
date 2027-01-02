@@ -1084,6 +1084,18 @@ private func target(_ style: OuroHXStyle) -> Double { style.contrast == .increas
         }
     }
 
+    /// With core's colours that are hardest to read on, and a page with none of its own.
+    @Test(arguments: [nil, "#6b3f1d", "#767676", "#777777", "#ffffff", "#000000", "#ffcc00"]) func aPagesBarReadsInEveryThemeAndMode(_ fill: String?) {
+        for (name, style) in styles {
+            let p = OuroPagePalette(style: style, fill: fill)
+            // No words read at 5 to 1 on a middle grey, so core asks 4.5 of them on a colour of the app's own.
+            #expect(ratio(p.title, p.bar) >= (fill == nil || style.contrast == .increased ? target(style) : 4.5), "\(name) title")
+            #expect(ratio(p.ring, p.bar) >= 3, "\(name) focus ring")
+            #expect((p.line == nil) == (fill != nil), "\(name) a line only under a bar with no colour of its own")
+            #expect((p.hasWhiteWords == nil) == (fill == nil), "\(name) the clock")
+        }
+    }
+
     @Test func itemTextReadsInEveryThemeAndMode() {
         for (name, style) in styles {
             let p = OuroItemPalette(style: style)

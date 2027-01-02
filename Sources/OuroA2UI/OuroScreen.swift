@@ -78,7 +78,7 @@ public struct OuroScreen: View {
         let shown = run.settled(input).shown
         ZStack {
             if let shown {
-                OuroScreenDrawing(tree: shown.tree, components: components) { [run] in run.send($0, drawn: shown.tree) }
+                OuroScreenDrawing(tree: shown.tree, components: components, answers: run.answers) { [run] in run.send($0, drawn: shown.tree) }
             }
         }
         .onChange(of: input, initial: true) { _, now in run.publish(now) }
@@ -123,6 +123,7 @@ extension A2UINode {
     }
 
     private(set) var shown: Shown?
+    @ObservationIgnored let answers = OuroScreenAnswers()
     @ObservationIgnored private var input: OuroScreenInput?
     /// The good tree the app last published. The one on screen can be its answer to an event since.
     @ObservationIgnored private var published: ComposedNode?
@@ -181,6 +182,7 @@ extension A2UINode {
                 } catch {
                     self?.fail(error)
                 }
+                self?.answers.settle(event.id)
             }
         }
     }
@@ -189,7 +191,10 @@ extension A2UINode {
     private func next() -> (OuroScreenEvent, ComposedNode, @MainActor (OuroScreenEvent) async throws -> ComposedNode)? {
         while !waiting.isEmpty {
             let item = waiting.removeFirst()
-            guard let shown, let onEvent, !item.isRefused, shown.catalog.eventProblems(item.event, on: shown.tree, drawn: item.drawn).isEmpty else { continue }
+            guard let shown, let onEvent, !item.isRefused, shown.catalog.eventProblems(item.event, on: shown.tree, drawn: item.drawn).isEmpty else {
+                answers.settle(item.event.id)
+                continue
+            }
             publishedMeanwhile = []
             return (item.event, shown.tree, onEvent)
         }

@@ -13,6 +13,8 @@ final class OuroAppEngine: @unchecked Sendable {
         case focus(String)
         case say(String)
         case refused(id: String)
+        /// The brain has answered an event, and what that changed has been shown.
+        case answered(id: String)
         case fallback(OuroAppFallback)
         case offerTakeover
     }
@@ -358,7 +360,9 @@ extension OuroAppEngine {
     }
 
     private func take(_ input: OuroAppDecisions.Input) {
+        let before = decisions.active
         for effect in decisions.step(input) { perform(effect) }
+        if case .event(let event) = before?.content, decisions.active != before { show(.answered(id: event.id)) }
     }
 
     private func settle() {

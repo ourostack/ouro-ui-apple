@@ -57,6 +57,10 @@ import Testing
             "termColumnMax": OuroDisplayMetrics.termColumnMaxWidth, "termColumnFraction": OuroDisplayMetrics.termColumnFraction,
             "pairPadding": OuroDisplayMetrics.pairPadding,
         ],
+        "page": [
+            "barHeight": OuroPageMetrics.barHeight, "margin": OuroPageMetrics.margin, "gap": OuroPageMetrics.gap,
+            "refreshTarget": OuroPageMetrics.refreshTarget,
+        ],
         "page-header": ["gap": OuroPageHeaderMetrics.spacing, "blockGap": OuroPageHeaderMetrics.blockSpacing],
         "progress": ["barHeight": OuroLoadingMetrics.barHeight, "fillContrast": OuroColor.increasedLineContrast],
         "segmented-control": [

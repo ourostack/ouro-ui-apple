@@ -177,6 +177,10 @@
         "from": "standard/hx/components/page-header.spec.json",
         "sha256": "b55dbf74acced1a6edb073344588c68eaf9d5c0253709c5ba078e44d5db7b6f5"
       },
+      "Tests/OuroHXTests/Specs/page.spec.json": {
+        "from": "standard/hx/components/page.spec.json",
+        "sha256": "29aacf97a5eff8f7cbb14365452a704174c79b8ce1bec2e43c742570d966148c"
+      },
       "Tests/OuroHXTests/Specs/progress.spec.json": {
         "from": "standard/hx/components/progress.spec.json",
         "sha256": "dde723282a6cb502551077d329789179b53e5e6c7a0f37c867c654dfb6cf5550"

@@ -683,6 +683,7 @@ private struct OuroScrollMark: ViewModifier {
                 if let spot { keeper?.markMoved(id, to: spot.y, width: spot.width) }
             }
             .onDisappear { keeper?.markGone(id) }
+            .modifier(OuroPageRow(id: id))
     }
 }
 

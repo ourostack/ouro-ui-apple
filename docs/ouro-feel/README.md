@@ -16,7 +16,7 @@ gallery's motion gate (hitch ratio, from `FrameProbe`).
 
 ```swift
 // Package.swift or Xcode: the UI test target depends on the OuroFeel product.
-.package(url: "https://github.com/ourostack/ouro-ui-apple", exact: "1.28.0")
+.package(url: "https://github.com/ourostack/ouro-ui-apple", exact: "1.29.0")
 ```
 
 ```swift
@@ -223,6 +223,9 @@ A layout that holds on one phone can break on the next, so an app's CI calls two
   real hinge. Its cover puts the clock and the tabs in a column at the side, so run `clearOfChrome` on every tab there.
   While it is open, swipe from `app.windows.firstMatch`: `app.swipeUp()` moved nothing in Housesitter's test, and the next
   tap was lost (#486).
+- When one app's tests take too long for one Mac, build them once and give each call some of them: both workflows take
+  `products-artifact`, the name of an artifact the same run already has. It holds `products.tar`, the `Products` folder that
+  `xcodebuild build-for-testing` made with the Xcode that will run it. Give each call its own `name`.
 
 ## Your intent is the unit
 

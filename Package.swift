@@ -45,7 +45,9 @@ let package = Package(
     ],
     targets: [
         // Ouro HX for Apple: tokens (vendored from ouro-ui-core), theme, colour, motion, haptics, fold posture.
-        .target(name: "OuroHX", swiftSettings: strict),
+        .target(name: "OuroHX", dependencies: ["OuroActionEnding"], swiftSettings: strict),
+        // How an OuroAX outcome tells OuroHX's reports what became of an action, without either linking the other.
+        .target(name: "OuroActionEnding", swiftSettings: strict),
         // Test helpers for apps that use OuroHX: snapshots, accessibility audits, the iPhone Duo hinge.
         .target(
             name: "OuroHXTesting",
@@ -60,7 +62,7 @@ let package = Package(
         .executableTarget(name: "ouro-devicehub", dependencies: ["OuroDeviceHub"], swiftSettings: strict),
 
         // Ouro AX for Apple: outcomes, problems, exit codes, entity helpers, the App Intents package hook.
-        .target(name: "OuroAX", swiftSettings: strict),
+        .target(name: "OuroAX", dependencies: ["OuroActionEnding"], swiftSettings: strict),
         // Siri evaluation helpers and the App Intents X-ray: claims (vendored from ouro-ui-core), the metadata reader,
         // checks, reports and Siri scenario sets. It never links AppIntentsTesting, so a host command can use it.
         .target(
@@ -120,7 +122,7 @@ let package = Package(
         .testTarget(name: "OuroIdeasServiceTests", dependencies: ["OuroIdeasService", "OuroIdeas"], swiftSettings: strict),
 
         // `__Snapshots__/macOS-<major>` holds the component snapshot references, one folder per host macOS major.
-        .testTarget(name: "OuroHXTests", dependencies: ["OuroHX", "OuroHXTesting", "OuroTestLoop", "OuroA2UI"], exclude: ["__Snapshots__"], resources: [.copy("Specs")], swiftSettings: strict),
+        .testTarget(name: "OuroHXTests", dependencies: ["OuroHX", "OuroHXTesting", "OuroTestLoop", "OuroA2UI", "OuroAX"], exclude: ["__Snapshots__"], resources: [.copy("Specs")], swiftSettings: strict),
         .testTarget(name: "OuroAXTests", dependencies: ["OuroAX", "OuroAXTesting"], swiftSettings: strict),
         .testTarget(
             name: "OuroAXTestingTests",

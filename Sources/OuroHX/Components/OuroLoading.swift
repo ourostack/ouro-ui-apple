@@ -346,10 +346,7 @@ public struct OuroProgress: View {
             }
             .frame(height: OuroLoadingMetrics.barHeight)
         }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(label))
-        .accessibilityValue(Text(text))
-        .accessibilityAddTraits(.updatesFrequently)
+        .modifier(OuroProgressSpoken(label: label, value: text, fraction: fraction))
         .task(id: fraction == nil && !reduceMotion) {
             guard fraction == nil, !reduceMotion else { return }
             phase = 0
@@ -357,6 +354,40 @@ public struct OuroProgress: View {
         }
     }
 }
+
+private struct OuroProgressSpoken: ViewModifier {
+    let label: String
+    let value: String
+    let fraction: Double?
+
+    func body(content: Content) -> some View {
+        #if os(macOS)
+        // A view behind the drawn bar gets its exact size. `accessibilityRepresentation` doesn't on macOS 26, and on
+        // macOS 27 its outline grows with the sliding segment.
+        content.accessibilityHidden(true).background {
+            ProgressView(value: fraction)
+                .progressViewStyle(OuroProgressOutline())
+                .accessibilityLabel(Text(label))
+                .accessibilityValue(Text(value))
+                .accessibilityAddTraits(.updatesFrequently)
+        }
+        #else
+        content
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text(label))
+            .accessibilityValue(Text(value))
+            .accessibilityAddTraits(.updatesFrequently)
+        #endif
+    }
+}
+
+#if os(macOS)
+/// Draws nothing and fills the place it is given, where the system's linear bar keeps its own height. The role comes
+/// from `ProgressView`, not its style.
+private struct OuroProgressOutline: ProgressViewStyle {
+    func makeBody(configuration: Configuration) -> some View { Color.clear }
+}
+#endif
 
 /// Says something is still under way when nothing may move: under Reduce Motion its content fades to 40% and back every
 /// 1.6 seconds, web's `ouro-pulse`. It starts at full strength. Otherwise it leaves its content alone.

@@ -19,7 +19,7 @@ every other agent that comes knocking.
 ```swift
 // Package.swift
 platforms: [.iOS(.v18), .macOS(.v15)],
-.package(url: "https://github.com/ourostack/ouro-ui-apple.git", exact: "1.28.0"),
+.package(url: "https://github.com/ourostack/ouro-ui-apple.git", exact: "1.29.0"),
 
 // your target
 .product(name: "OuroHX", package: "ouro-ui-apple"),
@@ -413,6 +413,8 @@ components look like, which follow the design and may change in any release.
 last release tag through
 [`swift package diagnose-api-breaking-changes`](https://github.com/swiftlang/swift-package-manager/blob/main/Sources/PackageManagerDocs/Documentation.docc/Package/PackageDiagnoseAPIBreakingChange.md).
 A break fails it, except one in the preview `OuroApp`, and unless a commit since that release starts `Breaking:`, as a merged pull request titled that way does.
+Swift's tool looks at one function at a time, so it can report a break that is none for a caller. That one passes when calls written for
+the last release, in `scripts/api-calls/<its tag>/`, name it and its module and still compile.
 
 ## CI
 

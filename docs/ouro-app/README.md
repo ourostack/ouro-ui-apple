@@ -95,7 +95,7 @@ It leaves out four things yours needs, and the example does them all:
 | `.answer` | A job ended. |
 | `.wake` | The time you asked for in `wakeAt` came. |
 | `.errand` | Something was left to do. Name its id in `errandsDone` when it's finished with. |
-| `.device` | A link, a push, or a change of network, time zone, first day of the week, language, text size or motion. |
+| `.device` | A link, a push, or a change of network, time zone, first day of the week, language, text size or motion, or a foldable that was shut or opened. |
 | `.life` | The app came to the front, went to the background, or is closing. |
 
 What they hold:
@@ -110,6 +110,7 @@ case .answer(let id, .failed(let why)): why == .missing
 case .device(.link(let link)): link                     // String
 case .device(.timeZone(let zone)): zone.name            // also its offsets from UTC, and when each one starts
 case .device(.firstDayOfWeek(let day)): day == 7        // Sunday; Monday is 1
+case .device(.foldedShut(let shut)): shut               // true: only the outer screen shows
 case .device(.push(let push)): push["aps"]?["alert"]     // a value inside a value
 case .errand(let id, let left): left["link"]?.string
 case .life(let life): life == .background               // or .foreground or .closing
@@ -118,6 +119,8 @@ default: break
 ```
 
 To find the day a moment falls on, take the offset of the last of `zone.transitions` whose `at` isn't after that moment, or `zone.offsetSeconds` when there is none. That holds from `zone.from` up to, but not including, `zone.until`: at least five years back and one ahead. `start.device` has both the zone and the first day of the week. When either changes, the host says so before it passes on anything else.
+
+`start.device.foldedShut` is true when an iPhone Duo is folded shut, so only its outer screen shows. Half folded is false, and so is a narrow window on an open Duo: it comes from the hinge, not from the size. It's false on a device that doesn't fold, and before iOS 27.1. Shutting or opening it is a `.device(.foldedShut)` and not a new `.start`. Only a view can read the hinge, and it hears it shortly after it appears, so on a Duo the host holds the first `start` until then, for 2 seconds at most. A link or a push that comes meanwhile is on disk at once, and leaving the app ends the wait. Other phones don't wait, and neither does a host opened in the background: its `start` says false, and the change comes once `OuroApp` shows.
 
 An answer is an `OuroAppAnswer`. A setting's holds what you saved, read with the same accessor, such as `value.integer` for an integer. A setting can't hold bytes: save those as a file, unless your app [already keeps them in `UserDefaults`](#an-app-people-already-use). The link in a `start` is yours once you've answered it. Keep it while you read what you saved. In rare cases it comes again as an errand, so opening it twice should do no harm.
 
@@ -228,6 +231,8 @@ ComposedNode(id: "home", component: "Stack", props: [:], children: [
 ```
 
 `exact` means a press counts only while the button still says what the person pressed. `Screen.Button` and `Screen.Item`, a row, are the parts of Ouro's a person can press so far. A row's `media` and `actions` name the children that go before and after its words, and the rest go under them.
+
+`Screen.Page` is a whole page and the root of its tree. It brings its own bar, so draw it where no `NavigationStack` is around it. With `refresh`, a person can pull it down, press Command-R or use the action VoiceOver offers, and your code gets one event. The spinner stays until that event is answered and `refreshing` is false.
 
 For a part of your own, tell the catalog what it holds and sends, and tell `OuroAppParts` how it draws:
 

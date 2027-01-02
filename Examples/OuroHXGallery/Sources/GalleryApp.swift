@@ -226,7 +226,7 @@ struct GalleryScreen: View {
             .overlay(alignment: .bottomLeading) { if let clock = GalleryClock.shared { ClockCount(clock: clock) } }
             .ouroToaster()
             .ouroTheme(look.theme)
-            .preferredColorScheme(look.scheme)
+            .ouroColorScheme(look.scheme)
             .task {
                 // With `-demo` too, the probe times the demo on its own: it starts a second after the page appears,
                 // past launch's own first frames and half a second before the demo's first move, and shows its result

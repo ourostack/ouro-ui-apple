@@ -170,6 +170,7 @@ public struct OuroItem<Media: View, Actions: View>: View {
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.ouroItemHeldState) private var heldState
+    @Environment(\.ouroIsOnEdgePage) private var isOnEdgePage
     @Environment(\.ouroLetsTapsThrough) private var isInPressableRow
     @Environment(\.ouroRowFill) private var fillAround
     @State private var hovering = false
@@ -311,7 +312,9 @@ public struct OuroItem<Media: View, Actions: View>: View {
                     .opacity(state == .rest ? 0 : 1)
                     .animation(fade, value: state)
                     .allowsHitTesting(false)
+                    .ignoresSafeArea(edges: isOnEdgePage && variant == .plain ? .horizontal : [])
                 OuroItemPressArea(isHeld: $areaHeld, onPress: onPress)
+                    .ignoresSafeArea(edges: isOnEdgePage && variant == .plain ? .horizontal : [])
             }
         }
         .onHover { hovering = $0 }

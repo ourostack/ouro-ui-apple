@@ -598,7 +598,7 @@ public struct OuroButton<Label: View>: View {
         } label: {
             label
                 .opacity(loading ? 0 : 1)
-                .overlay { if loading { BusySpinner() } }
+                .overlay { if loading { OuroBusySpinner() } }
         }
         .buttonStyle(style)
         .ouroReturnPresses {
@@ -700,7 +700,7 @@ struct PillShape: Shape {
 /// every 0.8 seconds, or pulsing in place under Reduce Motion. It takes the label's colour and size from the button's
 /// style, so it reads on the fill as the words did; the system's spinner is grey on a Mac whatever its tint, and fades
 /// as it turns.
-private struct BusySpinner: View {
+struct OuroBusySpinner: View {
     @State private var turning = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ScaledMetric private var line: CGFloat = 2

@@ -1,5 +1,7 @@
 #if os(macOS)
+import AppKit
 import Foundation
+@testable import OuroHX
 import Testing
 
 /// Every behaviour case core gives a component, done on this kit's own in a Mac window with real input, one printed line per
@@ -46,7 +48,72 @@ import Testing
     /// must not press a key of its own once the menu has closed (#831).
     @Test(.enabled(if: ReplayWindow.keyboardNavigation), arguments: [0, 60, 150, 300, 450, 600])
     func enterClosesTheMenuForGood(_ wait: Int) async {
-        #expect(await ReplayStage.choosesAtOnce(after: .milliseconds(wait)) == [])
+        // Named first: an awaited call's own answer is left out of the failure's words.
+        let problems = await ReplayStage.choosesAtOnce(after: .milliseconds(wait))
+        #expect(problems == [])
+    }
+
+    /// A closing menu can leave the keys the select sent it behind what the person did, such as letting go of Enter (#895). Only
+    /// the select's go, and the person's stay in order.
+    @Test func aClosedMenuLeavesOnlyWhatThePersonDid() throws {
+        let keys = Keys()
+        // Each goes to the front, so the last posted is the first to be read.
+        keys.app.postEvent(try keys.key(.keyDown, 125), atStart: true)
+        OuroSelectKeys.post(125, "\u{F701}", to: keys.window, first: true)
+        for type in [NSEvent.EventType.leftMouseUp, .leftMouseDragged, .leftMouseDown] { keys.app.postEvent(try keys.click(type), atStart: true) }
+        OuroSelectKeys.post(125, "\u{F701}", to: keys.window, first: true)
+        keys.app.postEvent(try keys.key(.keyUp, 36), atStart: true)
+
+        OuroSelectKeys.takeBack()
+
+        // Enter let go, the drag, then the person's own Down.
+        #expect(keys.left() == ["11 36", "1", "6", "2", "10 125"])
+    }
+
+    /// With Enter twice as the menu opens, the second would close it and the first, given back late, would open it again.
+    @Test func aKeyNeverOvertakesAnEarlierOneThatIsHeld() throws {
+        let keys = Keys()
+        keys.app.postEvent(try keys.key(.keyDown, 36), atStart: false)
+        OuroSelectKeys.hold(droppingSent: true)
+        OuroSelectKeys.post(125, "\u{F701}", to: keys.window, first: true)
+        keys.app.postEvent(try keys.key(.keyDown, 48), atStart: false)
+
+        #expect(OuroSelectKeys.hold())
+        // The menu is left only the select's own Down.
+        #expect(keys.left() == ["10 125", "11 125"])
+        #expect(!OuroSelectKeys.hold())
+
+        OuroSelectKeys.takeBack()
+        #expect(keys.left() == ["10 36", "10 48"])
+    }
+
+    /// The app's own queue, empty, and what to put in it.
+    @MainActor private struct Keys {
+        let app = NSApplication.shared, window = NSWindow()
+
+        init() { _ = left() }
+
+        func key(_ type: NSEvent.EventType, _ code: UInt16) throws -> NSEvent {
+            try #require(NSEvent.keyEvent(
+                with: type, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                context: nil, characters: "x", charactersIgnoringModifiers: "x", isARepeat: false, keyCode: code))
+        }
+
+        func click(_ type: NSEvent.EventType) throws -> NSEvent {
+            try #require(NSEvent.mouseEvent(
+                with: type, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+        }
+
+        /// Everything that waits, read in order.
+        func left() -> [String] {
+            let all: NSEvent.EventTypeMask = [.keyDown, .keyUp, .leftMouseDown, .leftMouseDragged, .leftMouseUp]
+            var left: [String] = []
+            while let event = app.nextEvent(matching: all, until: .distantPast, inMode: .default, dequeue: true) {
+                left.append(event.type == .keyDown || event.type == .keyUp ? "\(event.type.rawValue) \(event.keyCode)" : "\(event.type.rawValue)")
+            }
+            return left
+        }
     }
 
     /// Core's button case adds an assistive press of its own, as core's action button does, and no core case has a checkbox.

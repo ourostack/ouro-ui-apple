@@ -22,6 +22,34 @@ import Testing
         await second.close()
     }
 
+    /// A page's refresh spinner stops then, so it has to come after what the event changed.
+    @Test func anEventIsAnsweredOnceWhatItChangedIsDrawn() async throws {
+        let host = TestHost(try TestPlace())
+        host.open()
+        try await until("the first screen") { host.words == "none" }
+        host.press("hello")
+        host.press("again")
+        try await until("both answers") { host.drawnAndAnswered.filter { $0 == "answered button" }.count == 2 }
+        #expect(host.drawnAndAnswered == ["none", "hello", "answered button", "again", "answered button"])
+        await host.close()
+    }
+
+    /// Nobody answers once the host has gone, and a page's spinner would turn for good.
+    @Test @MainActor func aHostThatGoesEndsEveryWait() async throws {
+        let place = try TestPlace()
+        var host: OuroAppHost? = OuroAppHost(store: place.store, rules: AnyScreen()) { _ in OuroAppReply() }
+        let answers = try #require(host?.answers)
+        var (isSent, isOver) = (false, false)
+        Task {
+            await answers.answer(to: "page") { isSent = true }
+            isOver = true
+        }
+        try await until("the wait") { isSent }
+        #expect(!isOver)
+        host = nil
+        try await until("the end of it") { isOver }
+    }
+
     @Test func aSecondHostWaitsAndWhatItWasOpenedForArrives() async throws {
         let place = try TestPlace()
         let first = TestHost(place), second = TestHost(place)
@@ -272,6 +300,55 @@ import Testing
         await host.close()
     }
 
+    @Test func itSaysWhetherTheDeviceIsShutAtTheStartAndWhenThatChanges() async throws {
+        let host = TestHost(try TestPlace())
+        host.engine.update { $0.foldedShut = true }
+        host.open()
+        try await until("the first screen") { host.words == "none" }
+        guard case .start(let start) = host.messages.first?.content else { return #expect(Bool(false), "it didn't start first") }
+        #expect(start.device.foldedShut)
+        for shut in [true, false, false, true] { host.engine.update { $0.foldedShut = shut } }
+        try await until("the changes") { host.messages.last?.content == .device(.foldedShut(true)) }
+        let changes = host.messages.map(\.content).filter { if case .device = $0 { true } else { false } }
+        #expect(changes == [.device(.foldedShut(false)), .device(.foldedShut(true))])
+        await host.close()
+    }
+
+    /// A view hears its hinge only some time after it appears.
+    @Test(arguments: [true, false]) func aFoldablesStartWaitsForItsHinge(saysHinge: Bool) async throws {
+        let host = TestHost(try TestPlace(), pace: OuroAppEngine.Pace(hinge: saysHinge ? .seconds(60) : .milliseconds(300)), awaitsHinge: true)
+        host.open()
+        if saysHinge {
+            try await Task.sleep(for: .milliseconds(200))
+            #expect(host.messages.isEmpty)
+            host.engine.hingeIs(shut: true)
+            // Its view is on its way to the other screen.
+            host.engine.hingeIs(shut: nil)
+        }
+        try await until("the first screen") { host.words == "none" }
+        guard case .start(let start) = host.messages.first?.content else { return #expect(Bool(false), "it didn't start first") }
+        #expect(start.device.foldedShut == saysHinge)
+        await host.close()
+        #expect(!host.messages.contains { if case .device = $0.content { true } else { false } }, "the start had said it")
+    }
+
+    /// The person can leave, or the app can end, before the hinge is heard.
+    @Test(arguments: [true, false]) func whatComesWhileAFoldableWaitsForItsHingeIsKept(goesToBack: Bool) async throws {
+        let place = try TestPlace()
+        let host = TestHost(place, pace: OuroAppEngine.Pace(hinge: .seconds(60)), awaitsHinge: true)
+        host.open(link: "app://note")
+        host.engine.push(["tapped": true])
+        #expect(try OuroAppInbox(place.store).all().map(\.value) == [["link": "app://note"], ["push": ["tapped": true]]])
+        #expect(host.messages.isEmpty)
+        if goesToBack {
+            host.engine.goToBack()
+            try await until("the push") { host.messages.contains { $0.content == .device(.push(["tapped": true])) } }
+            #expect(host.messages.dropFirst().first?.content == .device(.link("app://note")))
+        }
+        await host.close()
+        guard case .start = host.messages.first?.content else { return #expect(Bool(false), "it didn't start first") }
+    }
+
     @Test func closingWaitsForAJobThatIsStillRunning() async throws {
         let place = try TestPlace()
         let host = TestHost(place, pace: OuroAppEngine.Pace(giveUp: .milliseconds(100)))
@@ -386,7 +463,8 @@ final class TestHost: Sendable {
     private let box = Box()
 
     init(_ place: TestPlace, hang: DispatchSemaphore? = nil, hangAtPush: DispatchSemaphore? = nil,
-         calendar: (@Sendable (Int64) -> (zone: OuroAppTimeZone, firstDayOfWeek: Int))? = nil, pace: OuroAppEngine.Pace = OuroAppEngine.Pace()) {
+         calendar: (@Sendable (Int64) -> (zone: OuroAppTimeZone, firstDayOfWeek: Int))? = nil, pace: OuroAppEngine.Pace = OuroAppEngine.Pace(),
+         awaitsHinge: Bool = false) {
         let box = box
         var jobs = OuroAppJobs()
         jobs.kind("App.Slow") { _ in
@@ -408,7 +486,7 @@ final class TestHost: Sendable {
         engine = OuroAppEngine(store: place.store, jobs: jobs, rules: AnyScreen(),
                                device: OuroAppMessage.Device(timeZone: OuroAppTimeZone(name: "Europe/Oslo", from: 0, until: 1, offsetSeconds: 3600, transitions: []), firstDayOfWeek: 1,
                                                              language: "nb-NO", isOnline: true, textSize: 1, reducedMotion: false),
-                               calendar: calendar, pace: pace,
+                               calendar: calendar, pace: pace, awaitsHinge: awaitsHinge,
                                show: { shown in box.seen.withLock { $0.shown.append(shown) } },
                                report: { words in box.seen.withLock { $0.reports.append(words) } }) { message in
             box.seen.withLock { $0.messages.append(message) }
@@ -433,6 +511,15 @@ final class TestHost: Sendable {
     var finishing: Int { box.seen.withLock(\.finishing) }
     var reports: [String] { box.seen.withLock(\.reports) }
     var tree: ComposedNode? { box.seen.withLock { $0.shown.compactMap { if case .draw(let tree) = $0 { tree } else { nil } }.last } }
+    var drawnAndAnswered: [String] {
+        box.seen.withLock { $0.shown.compactMap {
+            switch $0 {
+            case .draw(let tree): tree.props["words"]?.string
+            case .answered(let id): "answered \(id)"
+            default: nil
+            }
+        } }
+    }
     var words: String? { tree?.props["words"]?.string }
     var fallbacks: [OuroAppFallback] { box.seen.withLock { $0.shown.compactMap { if case .fallback(let reason) = $0 { reason } else { nil } } } }
     var errands: [OuroAppValue] { messages.compactMap { if case .errand(_, let value) = $0.content { value } else { nil } } }

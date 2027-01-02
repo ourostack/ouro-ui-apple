@@ -727,7 +727,7 @@ struct OuroWayToEnd {
 
 /// iOS 27 hides the title on a small screen as a list scrolls. A chat scrolls itself at each message, so its title came
 /// and went (Housesitter, 2026-12-24).
-private struct OuroTitleStays: ViewModifier {
+struct OuroTitleStays: ViewModifier {
     func body(content: Content) -> some View {
         #if os(iOS) && canImport(SwiftUICore, _version: 8.0.85)
         if #available(iOS 27, *) { content.toolbarMinimizationBehavior(.never, for: .navigationBar) } else { content }

@@ -3,6 +3,7 @@ import Network
 import Observation
 import OSLog
 import OuroA2UI
+import OuroHX
 import SwiftUI
 import Synchronization
 #if canImport(UIKit)
@@ -38,6 +39,8 @@ public final class OuroAppHost {
     private(set) var focus: OuroAppFocus?
     private(set) var refusals: [String: Int] = [:]
 
+    let answers = OuroScreenAnswers()
+
     private let engine: OuroAppEngine
     private let watching: OuroAppWatching
     private var isOpen = false
@@ -50,7 +53,8 @@ public final class OuroAppHost {
                 report: @escaping @Sendable (String) -> Void = { _ in }, brain: @escaping @Sendable (OuroAppMessage) async -> OuroAppReply) {
         let relay = OuroAppRelay()
         let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "OuroApp", category: "OuroApp")
-        engine = OuroAppEngine(store: store, jobs: jobs, rules: rules, device: Self.deviceNow(), calendar: OuroAppWatching.calendar, show: { shown in
+        engine = OuroAppEngine(store: store, jobs: jobs, rules: rules, device: Self.deviceNow(), calendar: OuroAppWatching.calendar,
+                               awaitsHinge: OuroHingeReading.isExpected, show: { shown in
             // The main queue keeps their order.
             DispatchQueue.main.async { MainActor.assumeIsolated { relay.host?.take(shown) } }
         }, report: { words in
@@ -63,7 +67,10 @@ public final class OuroAppHost {
 
     // The engine closes in good order and keeps itself until its last save has landed. Until then it still has to hear that the app
     // goes to the background or ends.
-    deinit { engine.close { [watching] in _ = watching } }
+    deinit {
+        engine.close { [watching] in _ = watching }
+        answers.settleAll()
+    }
 
     /// Opens the host where no screen shows, as for work the system wakes the app for. Leave that work with ``OuroAppStore/leaveErrand(_:)``
     /// first. In the background it returns once the system has been asked for time.
@@ -90,7 +97,8 @@ public final class OuroAppHost {
     /// ``OuroAppMessage/Content/errand(id:_:)``. For a push that must arrive, call ``OuroAppStore/leaveErrand(_:)`` instead: that one stays
     /// until the shared code says it's done.
     public func push(_ payload: OuroAppValue) {
-        open(inBackground: true)
+        // A push that a person taps opens the app in front, where a foldable's start waits for its hinge.
+        open(inBackground: !OuroHingeReading.isExpected || Self.isInBackground)
         engine.push(payload)
     }
 
@@ -105,15 +113,21 @@ public final class OuroAppHost {
     }
 
     func appeared() {
-        // SwiftUI's scene phase says "background" in a window that isn't a SwiftUI scene's.
-        #if canImport(UIKit)
-        let inBackground = UIApplication.shared.applicationState == .background
-        #else
-        let inBackground = false
-        #endif
+        let inBackground = Self.isInBackground
         open(inBackground: inBackground)
         if !inBackground { engine.comeToFront() }
     }
+
+    // SwiftUI's scene phase says "background" in a window that isn't a SwiftUI scene's.
+    private static var isInBackground: Bool {
+        #if canImport(UIKit)
+        UIApplication.shared.applicationState == .background
+        #else
+        false
+        #endif
+    }
+
+    func hingeIs(_ hinge: OuroHinge) { engine.hingeIs(shut: hinge == .none ? nil : hinge == .closed) }
 
     func update(textSize: Double, reducedMotion: Bool) {
         engine.update {
@@ -131,10 +145,14 @@ public final class OuroAppHost {
             refusals = refusals.filter { tree.holds($0.key) }
         case .focus(let id): focus = OuroAppFocus(id: id, turn: (focus?.turn ?? 0) + 1)
         case .say(let words): AccessibilityNotification.Announcement(words).post()
-        case .refused(let id): refusals[id, default: 0] += 1
+        case .refused(let id):
+            refusals[id, default: 0] += 1
+            answers.settle(id)
+        case .answered(let id): answers.settle(id)
         case .fallback(let reason):
             fallback = reason
             canCarryOn = false
+            answers.settleAll()
         case .offerTakeover: canCarryOn = true
         }
     }

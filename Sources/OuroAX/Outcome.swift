@@ -1,4 +1,5 @@
 public import Foundation
+package import OuroActionEnding
 
 extension OuroAX {
     /// The version tag every outcome carries as `ax`.
@@ -259,6 +260,17 @@ extension OuroAX {
             if let human { lines.append("Needs the person: \(human.reason.replacing(/[.\s]+$/, with: "")). Then: \(human.resume.command)") }
             for step in next { lines.append("Next: \(step.command)  (\(step.why))") }
             return lines.joined(separator: "\n")
+        }
+    }
+}
+
+extension OuroAX.Outcome: EndedAction {
+    /// Core's rule for reports (ouro-ui-core standard/hx/action-reports.md): uncertain isn't known to have worked.
+    package var ending: ActionEnding {
+        switch state {
+        case .done: .worked
+        case .failed, .refused, .uncertain: .failed
+        case .queued, .planned, .needsHuman: .unfinished
         }
     }
 }

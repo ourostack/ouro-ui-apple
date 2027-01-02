@@ -146,6 +146,8 @@ struct OuroScreenNodeView: View {
                 OuroScreenButton(node: node, send: pen.send)
                     .focused(focus, equals: bytes(node.id))
                     .accessibilityFocused(spoken, equals: bytes(node.id))
+            } else if node.component == "Screen.Picture" {
+                OuroScreenPicture(node: node)
             } else if let part = pen.components[node.component] {
                 // Only the app knows what its part does with a tap, so a card or a badge in it keeps one.
                 part.draw(OuroScreenPartContent(node: node, children: children, send: pen.send))
@@ -196,7 +198,7 @@ private struct OuroScreenItem: View {
 }
 
 /// What goes before a row's words. An emoji takes the tile's size and a picture fills its place, where in a stack each has a
-/// size of its own.
+/// size of its own. So does a `Screen.Picture`, unless it's inside something else there.
 private struct OuroScreenItemMedia: View {
     let node: ComposedNode?
     let size: OuroItemMediaSize
@@ -209,7 +211,7 @@ private struct OuroScreenItemMedia: View {
             } else if node.component == "Image" {
                 A2UIImageView(url: node.text("url"), description: node.props["@label"]?.string ?? node.text("description"), aspect: "square", fillsItsPlace: size != .icon)
             } else {
-                drawn(node)
+                drawn(node).transformEnvironment(\.ouroPictureFillsItsPlace) { $0 = $0 && node.component == "Screen.Picture" }
             }
         }
     }

@@ -38,6 +38,7 @@ public final class OuroAppHost {
     private(set) var focus: OuroAppFocus?
     private(set) var refusals: [String: Int] = [:]
 
+    let pictures: OuroScreenPictures
     private let engine: OuroAppEngine
     private let watching: OuroAppWatching
     private var isOpen = false
@@ -57,6 +58,7 @@ public final class OuroAppHost {
             logger.error("\(words, privacy: .private)")
             report(words)
         }, brain: brain)
+        pictures = OuroScreenPictures { [engine] in await engine.file($0) }
         watching = OuroAppWatching(engine)
         relay.host = self
     }
@@ -136,6 +138,8 @@ public final class OuroAppHost {
             fallback = reason
             canCarryOn = false
         case .offerTakeover: canCarryOn = true
+        case .fileWritten(let path): pictures.fileWritten(path)
+        case .fileDeleted(let path): pictures.fileDeleted(path)
         }
     }
 

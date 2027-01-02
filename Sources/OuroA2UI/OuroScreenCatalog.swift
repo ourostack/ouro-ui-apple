@@ -28,9 +28,11 @@ struct OuroScreenPart: Sendable {
     let slots: [String]
     /// Which of its slots only show things. Nothing a person can use goes in one.
     let showsOnly: [String]
+    /// The props that hold a colour: # and six hex digits.
+    let colors: [String]
 
     init(_ spec: A2UIComponentSpec, events: [(name: String, fields: [OuroScreenField])] = [], namedBy: String? = nil, covers: Bool = false, exact: Bool = false,
-         slots: [String] = [], showsOnly: [String] = []) {
+         slots: [String] = [], showsOnly: [String] = [], colors: [String] = []) {
         self.spec = spec
         self.events = events
         self.namedBy = namedBy
@@ -38,6 +40,7 @@ struct OuroScreenPart: Sendable {
         self.exact = exact
         self.slots = slots
         self.showsOnly = showsOnly
+        self.colors = colors
     }
 
     func event(_ name: String) -> [OuroScreenField]? { events.first { bytes($0.name) == bytes(name) }?.fields }
@@ -57,7 +60,7 @@ public struct OuroScreenCatalogError: Error, Sendable, Equatable, CustomStringCo
 }
 
 /// Preview: what an app's own screen may hold. That is Ouro HX's components that only show things, Ouro's screen parts
-/// (`Screen.Button` and `Screen.Item`) and the app's own parts, named `App.` and then a capital letter.
+/// (`Screen.Button`, `Screen.Item` and `Screen.Picture`) and the app's own parts, named `App.` and then a capital letter.
 ///
 /// It isn't an ``A2UICatalog``, so nothing that takes an agent's catalog takes it: a card could otherwise pretend to be
 /// the app. Core's `screenCatalog`.
@@ -117,6 +120,12 @@ public struct OuroScreenCatalog: Sendable, Equatable {
             A2UIProp(name: "actions", description: "The ids of the children that go after the words, in order.", required: false, kind: .strings),
             A2UIProp(name: "children", description: "Its media, its actions and its content. The content goes under the words, in this order; where the others are in the list changes nothing.", required: false, kind: .children),
         ]), events: [("press", [])], namedBy: "title", slots: ["media", "actions"], showsOnly: ["media"])),
+        ("Screen.Picture", OuroScreenPart(A2UIComponentSpec(description: "A small picture from the app's own files, such as a sticker or a drawing somebody sent, with an emoji in its place until it is there. It fits the place that holds it, such as a row's media, and anywhere else it is as big as an emoji in the text. For a picture at a web address, use Image.", props: [
+            A2UIProp(name: "label", description: "What it shows, in words, such as A drawing from Sam. It is only spoken, so it needs no @label.", required: true, kind: .string),
+            A2UIProp(name: "file", description: "The path the app saved the picture under with its file-write job. It is a small PNG, JPEG or WebP, 1024 pixels a side at most. A new picture needs a new path, because a kit keeps the one it has read.", required: true, kind: .string),
+            A2UIProp(name: "emoji", description: "The one emoji that shows until the file is there, and whenever the picture can't be shown.", required: true, kind: .string),
+            A2UIProp(name: "paper", description: "A colour of the app's own behind the picture, such as #f4e6d0, the same in light and dark. Give it to a drawing, whose ink could be the same colour as what is behind. Left out, there is none.", required: false, kind: .string),
+        ]), namedBy: "label", colors: ["paper"])),
     ]
 }
 

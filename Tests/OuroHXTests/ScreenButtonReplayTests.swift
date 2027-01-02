@@ -265,6 +265,35 @@ extension ReplayKitTests {
         #expect(picture == bare)
     }
 
+    /// Each of `picture.spec.json`'s cases: an image named by its label, whose emoji isn't read, and which nobody hears in an
+    /// icon's tile.
+    @Test func aScreensPictureIsReadAsItsSpecSays() async throws {
+        struct Spec: Decodable {
+            struct Case: Decodable {
+                struct Agent: Decodable { let role: String, name: String }
+                let id: String, props: [String: String], agent: Agent
+            }
+            let cases: [Case]
+        }
+        let spec = try JSONDecoder().decode(Spec.self, from: Data(contentsOf: ComponentSpecTests.root.appending(path: "picture.spec.json")))
+        #expect(spec.cases.count >= 2)
+        for c in spec.cases {
+            var props = A2UIObject()
+            for (name, value) in c.props { props[name] = .string(value) }
+            let picture = ComposedNode(id: "picture", component: "Screen.Picture", props: props)
+            for size in ["icon", "md"] {
+                let row = ComposedNode(id: "row", component: "Screen.Item", props: ["title": .string("Maya"), "mediaSize": .string(size), "media": .string("picture")], children: [picture])
+                let (app, window) = try await show(Self.screen(row), then: Self.screen(row))
+                _ = try await words("Maya", in: window)
+                let images = window.nodes.filter { $0.role == "AXImage" }.map(\.name)
+                #expect(c.agent.role == "image" && images == (size == "icon" ? [] : [c.agent.name]), "\(c.id) as \(size)")
+                #expect(!window.nodes.contains { $0.name.contains("👀") || ($0.value as? String)?.contains("👀") == true })
+                #expect(app.problems.isEmpty)
+                await window.close()
+            }
+        }
+    }
+
     /// A row in a row's content that nobody presses gives its taps to the row around it, as words and badges do.
     @Test func aTapOnARowInARowOpensTheOneAroundIt() async throws {
         let inner = ComposedNode(id: "inner", component: "Screen.Item", props: ["title": .string("Lemon orzo")],

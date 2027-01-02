@@ -38,6 +38,7 @@ public struct OuroAppParts: View {
         OuroScreenDrawing(tree: screen.tree, components: components, focus: screen.focus.map { OuroScreenFocus(id: $0.id, turn: $0.turn) }) { [send = screen.send] event in
             send(OuroAppEvent(event))
         }
+        .ouroScreenPictures(screen.pictures)
     }
 }
 

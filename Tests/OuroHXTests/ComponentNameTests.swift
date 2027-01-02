@@ -58,6 +58,7 @@ import Testing
             _ = OuroReactionBar(reactions: [], label: "", moreLabel: "+", onReact: { _ in }, onMore: {})
             _ = OuroComposer("", text: .constant(""), onSend: { _ in })
             _ = OuroAvatar(name: "🦊")
+            _ = OuroPicture("👀", image: nil, emoji: "👀")
             _ = OuroTableColumn<Dish>("#", sortable: true) { _ in "" }
             _ = OuroTable("", columns: [OuroTableColumn<Dish>("Dish") { _ in "" }], rows: [Dish]())
             _ = OuroSkeleton(label: "")
@@ -78,7 +79,7 @@ import Testing
             #"OuroConversation's title "🎉""#, #"OuroConversationSection's title """#, #"OuroConversationList's label """#,
             #"OuroMessageList's label """#, #"OuroMessageList's jumpLabel "↓""#, #"OuroReaction's name "👍""#,
             #"OuroReactionBar's label """#, #"OuroReactionBar's moreLabel "+""#, #"OuroComposer's label """#,
-            #"OuroAvatar's spoken name "🦊""#, ##"OuroTableColumn's header "#""##, #"OuroTable's caption """#,
+            #"OuroAvatar's spoken name "🦊""#, #"OuroPicture's label "👀""#, ##"OuroTableColumn's header "#""##, #"OuroTable's caption """#,
             #"OuroSkeleton's label """#, #"OuroSpinner's label "…""#, #"OuroProgress's label """#,
             #"OuroSyncStatus's retry label "↻""#, #"OuroCard's title "⭐""#,
         ]

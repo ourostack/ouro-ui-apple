@@ -58,6 +58,7 @@ import Testing
             "pairPadding": OuroDisplayMetrics.pairPadding,
         ],
         "page-header": ["gap": OuroPageHeaderMetrics.spacing, "blockGap": OuroPageHeaderMetrics.blockSpacing],
+        "picture": ["text": OuroPictureMetrics.text],
         "progress": ["barHeight": OuroLoadingMetrics.barHeight, "fillContrast": OuroColor.increasedLineContrast],
         "segmented-control": [
             "heightTouch": OuroChoiceMetrics.segmentHeight(.touch), "heightPointer": OuroChoiceMetrics.segmentHeight(.pointer),

@@ -1,0 +1,105 @@
+{
+  "$schema": "./component.schema.json",
+  "name": "picture",
+  "version": "1.0.0",
+  "summary": "A small picture from the app's own files, with an emoji in its place until it is there.",
+  "role": "label",
+  "properties": [
+    {
+      "name": "label",
+      "type": "string",
+      "required": true,
+      "description": "What it shows, in words, such as \"A drawing from Sam\". It's only spoken. In a slot that sizes what it holds, such as an item's media, it takes that size; anywhere else, an item's icon tile included, its square is 26 points at the standard text size and grows with body text, though never past the tile it is in, and beside words its middle is level with theirs. A place that hides what it holds from assistive technology, such as the icon tile, hides this too."
+    },
+    {
+      "name": "file",
+      "type": "string",
+      "required": true,
+      "description": "The path the app saved the picture under with its file-write job (standard/hx/app-host.md). The kit looks when it draws this and, until it has a picture it can show, again each time a file-write to that path finishes, so an app can draw the tree first and fetch the picture after. Once it has one, that picture shows at once whenever it is drawn again, and another file-write to the path changes nothing: a new picture needs a new path. After a file-delete of the path the kit forgets it and the emoji shows again, until a later file-write, which is read afresh."
+    },
+    {
+      "name": "emoji",
+      "type": "string",
+      "required": true,
+      "description": "The one emoji that shows until the file is there, and whenever the picture can't be shown: the file is missing or damaged, isn't a PNG, a JPEG or a WebP, or is more than 1024 pixels on a side. The picture may have come from a stranger, so the kit reads its kind and size from the bytes before it decodes it, and never goes by the path's ending. A file that stops before its end is damaged, even when a decoder would draw the part that is there: a PNG without its IEND chunk, a JPEG with no end marker (FF D9) after its image data, or a WebP shorter than its header says. A JPEG is read segment by segment, so the end marker of a thumbnail inside it doesn't count. Bytes after a picture's end are ignored."
+    },
+    {
+      "name": "paper",
+      "type": "string",
+      "description": "A colour of the app's own behind the picture, such as #f4e6d0, the same in light and dark. It fills the picture's square, with corners rounded by a fifth of its side, and shows only with the picture. Give it to a drawing, whose ink could be the same colour as what is behind. Left out, there is none."
+    }
+  ],
+  "slots": [],
+  "events": [],
+  "states": [
+    {
+      "name": "rest",
+      "description": "The picture, whole and in the middle of its square: turned the way its EXIF orientation says, scaled to fit, never cropped or stretched. Where it is clear, the paper shows, or what is behind when there is none. One that moves shows its first frame. Until the file is there, the emoji shows in the same square, as big as it fits, so nothing around it moves when the picture takes its place."
+    }
+  ],
+  "tokens": {},
+  "metrics": {
+    "text": 26
+  },
+  "claims": [
+    "focus.order",
+    "name.spoken",
+    "name.well-formed",
+    "text.reflows",
+    "theme.same-tree"
+  ],
+  "accessibility": {
+    "name": "Its label, whichever of the two shows. The emoji is hidden from assistive technology.",
+    "web": "A <span role=\"img\"> named by its label.",
+    "apple": "One element with the image trait, named by its label.",
+    "windows": "UI Automation ControlType.Image named by its label.",
+    "android": "One node with Role.Image and its label as the content description."
+  },
+  "cases": [
+    {
+      "id": "waiting",
+      "props": {
+        "label": "A drawing from Sam",
+        "file": "pictures/7f3a.png",
+        "emoji": "👀"
+      },
+      "person": "A 👀 while no file has been written to that path.",
+      "agent": {
+        "role": "image",
+        "name": "A drawing from Sam",
+        "focusable": false
+      },
+      "focusOrder": []
+    },
+    {
+      "id": "waiting-with-paper",
+      "props": {
+        "label": "A drawing from Sam",
+        "file": "pictures/7f3a.png",
+        "emoji": "👀",
+        "paper": "#f4e6d0"
+      },
+      "person": "A 👀 with nothing behind it, while no file has been written to that path.",
+      "agent": {
+        "role": "image",
+        "name": "A drawing from Sam",
+        "focusable": false
+      },
+      "focusOrder": []
+    }
+  ],
+  "platforms": {
+    "web": {
+      "type": "Picture (not yet built)"
+    },
+    "apple": {
+      "type": "OuroPicture (not yet built)"
+    },
+    "windows": {
+      "type": "Ouro.UI.Windows.OuroPicture (not yet built)"
+    },
+    "android": {
+      "type": "bot.ouro.ui.hx.OuroPicture (not yet built)"
+    }
+  }
+}

@@ -15,6 +15,8 @@ final class OuroAppEngine: @unchecked Sendable {
         case refused(id: String)
         case fallback(OuroAppFallback)
         case offerTakeover
+        case fileWritten(String)
+        case fileDeleted(String)
     }
 
     /// Tests make these short.
@@ -393,8 +395,19 @@ extension OuroAppEngine {
         }
     }
 
+    /// The file as it is once every save asked for before this has landed, or nil when it can't be read.
+    func file(_ path: String) async -> Data? { await runner.file(path) }
+
     private func startJob(_ job: OuroAppJob, _ key: JobKey) {
-        running[key] = runner.start(job.work) { [weak self] answer in
+        running[key] = runner.start(job.work) { [weak self, show] answer in
+            // Said even when nobody waits for the answer any more: the file has changed.
+            if case .ok = answer {
+                switch job.work {
+                case .fileWrite(let path, _): show(.fileWritten(path))
+                case .fileDelete(let path): show(.fileDeleted(path))
+                default: break
+                }
+            }
             self?.later { engine in
                 guard engine.running.removeValue(forKey: key) != nil else { return }
                 engine.step(.jobResult(id: key.id, generation: key.generation, answer, now: Self.now()))

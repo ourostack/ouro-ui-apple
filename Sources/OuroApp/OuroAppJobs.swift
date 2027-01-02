@@ -86,6 +86,12 @@ final class OuroAppJobRunner: Sendable {
         self.report = report
     }
 
+    func file(_ path: String) async -> Data? {
+        await withCheckedContinuation { done in
+            disk.async { [storage] in done.resume(returning: try? storage.fileData(path)) }
+        }
+    }
+
     func start(_ work: OuroAppJob.Work, done: @escaping @Sendable (OuroAppAnswer) -> Void) -> OuroAppRunningJob {
         switch work {
         case .request(let request):

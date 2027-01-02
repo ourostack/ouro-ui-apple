@@ -60,6 +60,10 @@ extension OuroScreenCatalog {
                     fail("\(at)/props/\(key)", "\(name) needs \(key) or an @label: a screen reader speaks it.")
                 }
             }
+            for key in part?.colors ?? [] {
+                guard let color = props[key]?.string, !Self.isColor(color) else { continue }
+                fail("\(at)/props/\(key)", "\(key) is \(A2UIJSON.string(color).serialized), which isn't a colour. Fix: # and six hex digits, such as #4eac63.")
+            }
             // A child is in one place: a slot that names it, or the part's content.
             var placed = Set<[UInt8]>()
             for slot in part?.slots ?? [] {
@@ -90,6 +94,12 @@ extension OuroScreenCatalog {
         }
         visit(tree, "")
         return problems
+    }
+
+    /// Whether it is # and six hex digits.
+    static func isColor(_ text: String) -> Bool {
+        let bytes = bytes(text)
+        return bytes.count == 7 && bytes[0] == UInt8(ascii: "#") && bytes.dropFirst().allSatisfy { Character(UnicodeScalar($0)).isHexDigit }
     }
 
     /// The id of the first node from here down that has events, or nil. Core's `firstUsable`.

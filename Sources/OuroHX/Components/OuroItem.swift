@@ -380,11 +380,13 @@ public struct OuroItem<Media: View, Actions: View>: View {
                 .accessibilityHidden(true)
         } else if lifted {
             media
+                .environment(\.ouroPictureFillsItsPlace, true)
                 .frame(maxWidth: .infinity)
                 .aspectRatio(4 / 3, contentMode: .fit)
                 .clipShape(shape)
         } else {
             media
+                .environment(\.ouroPictureFillsItsPlace, true)
                 .frame(width: side, height: side)
                 .clipShape(shape)
         }

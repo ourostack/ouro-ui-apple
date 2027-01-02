@@ -57,6 +57,7 @@ public final class Ideas {
     var start: Start { Start(id: opensAt, opening: openings) }
     /// The ideas whose news was read on this visit, so none leaves the board while somebody looks at it.
     private var read: Set<String> = []
+    private var pressed: Set<String> = []
     /// Goes up each time the person is taken somewhere, so leaving one frame never takes down the next.
     private(set) var visit = 0
     /// The visit whose drawing has coloured in. Folding puts up a new copy of the thing, which must not start again.
@@ -228,7 +229,7 @@ public final class Ideas {
     /// The page in the order it reads, with what the paper's words find.
     var sections: IdeasSections {
         IdeasSections(yours: yours, others: others).showing(draft, found: found?.words == trimmedDraft ? found?.ids ?? [] : [],
-                                                          keeping: read.union(others.filter { $0.wanted && $0.unseen }.map(\.id)))
+                                                          keeping: read.union(pressed).union(others.filter { $0.wanted && $0.unseen }.map(\.id)))
     }
 
     /// Whether the row shows its "New" dot.
@@ -416,6 +417,7 @@ public final class Ideas {
     func leftBoard() {
         opensAt = nil
         read = []
+        pressed = []
     }
 
     /// A board is on screen, with the page as it is now.
@@ -476,7 +478,8 @@ public final class Ideas {
                 guard !isUp(caption), readCaptions.remove(caption) != nil else { return }
                 switch caption {
                 case .landing(let visit): if visit == self.visit { landing = nil }
-                case .new(let id): if let new = page?.new, new.id == id { left(new) }
+                case .new(let id):
+                    if let new = [meeting, page?.new].compactMap(\.self).first(where: { $0.id == id }) { left(new) }
                 }
             }
         }
@@ -510,7 +513,7 @@ public final class Ideas {
         for index in page!.yours.indices where ids.contains(page!.yours[index].id) { page!.yours[index].unseen = false }
         for index in page!.others.indices where ids.contains(page!.others[index].id) { page!.others[index].unseen = false }
         changes += 1
-        read.formUnion(fresh.map(\.id).filter { id in mine(id) != nil || others.contains { $0.id == id && $0.wanted } })
+        read.formUnion(fresh.map(\.id))
         await saySeen(fresh)
     }
 
@@ -865,6 +868,7 @@ public final class Ideas {
         if isNews(other) { read.insert(id) }
         let wasUnsure = mayBeTakenBack
         await change(id) {
+            self.pressed.insert(id)
             // What they were looking at when they pressed isn't news to them. An answer that comes after it is.
             var pressed = other.wanting(wanted)
             pressed.unseen = false
@@ -1150,7 +1154,7 @@ struct IdeasSections: Equatable {
             // One they wanted is never held back.
             var room = Self.limit
             return section.filter { idea in
-                if idea.wanted || idea.unseen { return true }
+                if idea.wanted || idea.unseen || news.contains(idea.id) { return true }
                 room -= 1
                 return room >= 0
             }

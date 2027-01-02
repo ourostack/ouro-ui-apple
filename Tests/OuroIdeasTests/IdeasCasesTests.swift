@@ -4,11 +4,6 @@ import Testing
 
 /// Core's `ideas.cases.json`: how a page is read, and what the board says and shows for it.
 @MainActor @Suite struct IdeasCasesTests {
-    /// Cases core still has to change, by what they're about. One fails here the day it passes.
-    static let pending = [
-        "a question comes first, with its drawing": "One they've already read stands behind other news here, or \"Not now\" would hide every later answer.",
-    ]
-
     private struct File: Decodable {
         let words: [String: String]
     }
@@ -26,7 +21,7 @@ import Testing
             let given = try #require(one["with"] as? [String: Any]), expected = try #require(one["expect"] as? [String: Any])
             let got = try await run(what, given)
             let matches = NSDictionary(dictionary: got).isEqual(to: expected)
-            #expect(matches == (Self.pending[why] == nil), "\(why): \(got) where core says \(expected)")
+            #expect(matches, "\(why): \(got) where core says \(expected)")
         }
     }
 

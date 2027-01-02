@@ -153,6 +153,47 @@ import Testing
         #expect(ideas.sections.building.map(\.id) == ["news"])
     }
 
+    @Test(arguments: [true, false])
+    func aCrowdedBoardKeepsRowsTheyReadOrPressedUntilTheyLeave(_ hasNews: Bool) async {
+        let others = (1...14).map { IdeasOther(id: "i\($0)", words: "number \($0)") }
+            + [IdeasOther(id: "last", words: "a hat", wanted: !hasNews, unseen: hasNews)]
+        let ideas = await board(Service(IdeasPage(others: others)))
+        #expect(ideas.sections.ideas.contains { $0.id == "last" })
+        if hasNews { await ideas.saw(["last"]) } else { await ideas.want("last", false) }
+        #expect(ideas.sections.ideas.contains { $0.id == "last" })
+        await ideas.refresh()
+        #expect(ideas.sections.ideas.contains { $0.id == "last" })
+        ideas.leftBoard()
+        #expect(!ideas.sections.ideas.contains { $0.id == "last" })
+    }
+
+    @Test func sendingWaitsUntilTakingBackAndItsEarlierWantFinish() async {
+        let service = Service(IdeasPage(yours: [Self.hat], others: [IdeasOther(id: "scarf", words: "a scarf")]))
+        var store = service.store
+        let going = Gate()
+        store.want = { id, wanted in
+            await going.wait()
+            return try await service.want(id, wanted)
+        }
+        let ideas = Ideas(words: IdeasWords(app: "Poopalz", questions: [], readBy: []), store: store)
+        await ideas.refresh()
+        let want = Task { await ideas.want("scarf", true) }
+        await going.reached()
+        let back = Task { await ideas.takeAllBack() }
+        for _ in 0..<600 where !ideas.isTakingBack { try? await Task.sleep(for: .milliseconds(50)) }
+        ideas.draft = "a dark theme"
+        #expect(!ideas.canSend)
+        await ideas.send()
+        #expect(await service.sent.isEmpty)
+        await going.open()
+        await want.value
+        await back.value
+        #expect(ideas.draft == "a dark theme")
+        #expect(ideas.canSend)
+        await ideas.send()
+        #expect(ideas.yours.map(\.words) == ["a dark theme"])
+    }
+
     @Test func theNewThingStaysUntilTheyLeaveIt() async {
         let brick = IdeasNew(id: "brick", spot: "wheel.brick", name: "the brick")
         let service = Service(IdeasPage(new: brick))
@@ -164,6 +205,24 @@ import Testing
         #expect(ideas.new(at: "settings") == nil)
         ideas.left(brick)
         #expect(ideas.new(at: "wheel.brick") == nil)
+    }
+
+    @Test func leavingANewThingClearsItEvenWhenAnotherHasArrived() async {
+        let brick = IdeasNew(id: "brick", spot: "wheel.brick", name: "the brick")
+        let hat = IdeasNew(id: "hat", spot: "wheel.hat", name: "the hat")
+        let service = Service(IdeasPage(new: brick))
+        let ideas = await board(service)
+        ideas.captionTimes = (.milliseconds(10), .milliseconds(10))
+        let copy = UUID()
+        ideas.caption(.new(id: brick.id), copy, isOnScreen: true)
+        try? await Task.sleep(for: .milliseconds(50))
+        await service.set(IdeasPage(new: hat))
+        await ideas.refresh()
+        #expect(ideas.new(at: brick.spot) == brick)
+        ideas.caption(.new(id: brick.id), copy, isOnScreen: false)
+        try? await Task.sleep(for: .milliseconds(50))
+        #expect(ideas.new(at: brick.spot) == nil)
+        #expect(ideas.new(at: hat.spot) == hat)
     }
 
     @Test func aPictureGoesOnThePaperItWasPickedFor() async {

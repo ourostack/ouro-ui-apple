@@ -27,15 +27,16 @@ import Testing
     private final class Anchor {}
     nonisolated static let cases = (file["centered"]?.array ?? []).map(Case.init)
 
-    /// Where each part with words, and each tile, is drawn, from the page's left edge.
+    /// Where each part with words, each button and each tile is drawn, from the page's left edge.
     private struct Drawn {
         var lines: [String: [CGRect]] = [:]
-        var tiles: [String: CGRect] = [:]
+        /// Each button and each tile.
+        var whole: [String: CGRect] = [:]
         var cutShort: [String] = []
         let picture: Picture
 
-        /// A part's lines, or the one box of a tile.
-        func boxes(_ id: String) -> [CGRect] { lines[id] ?? tiles[id].map { [$0] } ?? [] }
+        /// A part's lines, or the one box of a button or a tile.
+        func boxes(_ id: String) -> [CGRect] { lines[id] ?? whole[id].map { [$0] } ?? [] }
     }
 
     /// The page as drawn, two pixels to a point.
@@ -61,6 +62,19 @@ import Testing
             return CGFloat(first) / Self.scale...CGFloat(last + 1) / Self.scale
         }
 
+        /// The box around every pixel that has another colour in `other`. Two pictures of one page can differ by 1 of 255.
+        func difference(from other: Picture) throws -> CGRect {
+            try #require(width == other.width && height == other.height)
+            var box = CGRect.null
+            for y in 0..<height {
+                for x in 0..<width {
+                    let at = (y * width + x) * 4
+                    if (at..<at + 4).contains(where: { abs(Int(pixels[$0]) - Int(other.pixels[$0])) > 8 }) { box = box.union(CGRect(x: x, y: y, width: 1, height: 1)) }
+                }
+            }
+            return box.isNull ? box : box.applying(CGAffineTransform(scaleX: 1 / Self.scale, y: 1 / Self.scale))
+        }
+
         /// The top left corner of each mark ``Marks`` painted, by its number.
         func marks(_ count: Int) -> [Int: CGPoint] {
             var corners: [Int: (x: Int, y: Int)] = [:]
@@ -78,8 +92,9 @@ import Testing
         }
     }
 
-    /// Paints a mark where each piece of words starts, in a colour that is its number, in place of the words. `Text.LayoutKey` would
-    /// say where they are too, but before version 27 of macOS and iOS it leaves out the words on a button.
+    /// Paints a mark where each piece of words starts, in a colour that is its number, in place of the words. Before version 27 of
+    /// macOS and iOS it isn't asked for the words on a button, and `Text.LayoutKey` leaves them out too, so ``button(_:in:as:)``
+    /// finds a button without them.
     private struct Marks: TextRenderer {
         let seen: Seen
 
@@ -96,8 +111,14 @@ import Testing
         var tiles: [String: CGRect] = [:]
     }
 
-    private func draw(_ tree: ComposedNode, width: CGFloat, text: DynamicTypeSize = .large, direction: LayoutDirection = .leftToRight) throws -> Drawn {
-        let seen = Seen()
+    private struct Look {
+        var width: CGFloat
+        var text = DynamicTypeSize.large
+        var direction = LayoutDirection.leftToRight
+    }
+
+    /// The page with its words, or with marks in their place.
+    private func picture(_ tree: ComposedNode, _ look: Look, marks: Bool, seen: Seen = Seen()) throws -> Picture {
         var problems: [ComposedTreeProblem] = []
         let catalog = try OuroScreenCatalog(parts: .parse(Data(#"{"App.Tile":{"description":"A square.","props":{}}}"#.utf8)))
         let tile = OuroScreenComponent { part in
@@ -107,22 +128,53 @@ import Testing
                     Color.clear
                 })
         }
-        let page = OuroScreen(tree, catalog: catalog, components: ["App.Tile": tile]) { _ in tree } onProblems: { problems = $0 }
-            .frame(width: width, alignment: .leading)
-            .textRenderer(Marks(seen: seen))
+        let screen = OuroScreen(tree, catalog: catalog, components: ["App.Tile": tile]) { _ in tree } onProblems: { problems = $0 }
+            .frame(width: look.width, alignment: .leading)
+        let page = Group { if marks { screen.textRenderer(Marks(seen: seen)) } else { screen } }
             .coordinateSpace(.named("page"))
-            .environment(\.dynamicTypeSize, text)
-            .environment(\.layoutDirection, direction)
+            .environment(\.dynamicTypeSize, look.text)
+            .environment(\.layoutDirection, look.direction)
             .ouroTheme(.pearl)
         let renderer = ImageRenderer(content: page)
         renderer.scale = Picture.scale
-        var drawn = Drawn(picture: try Picture(#require(renderer.cgImage)))
+        let picture = try Picture(#require(renderer.cgImage))
         #expect(problems.isEmpty, "\(problems)")
-        drawn.tiles = seen.tiles
+        return picture
+    }
+
+    /// Where a button is: what changes on the page when only its fill does. It's drawn solid for this, which puts the same room at both
+    /// its sides.
+    private func button(_ id: String, in tree: ComposedNode, as look: Look) throws -> CGRect {
+        func filled(_ tone: String, _ node: ComposedNode) -> ComposedNode {
+            var props = node.props
+            if node.id == id { (props["variant"], props["tone"]) = (.string("solid"), .string(tone)) }
+            return ComposedNode(id: node.id, component: node.component, props: props, children: node.children.map { filled(tone, $0) })
+        }
+        let box = try picture(filled("primary", tree), look, marks: false).difference(from: picture(filled("destructive", tree), look, marks: false))
+        try #require(!box.isNull, "\(id) isn't drawn")
+        return box
+    }
+
+    private func draw(_ tree: ComposedNode, _ look: Look) throws -> Drawn {
+        let seen = Seen()
+        var drawn = Drawn(picture: try picture(tree, look, marks: true, seen: seen))
+        drawn.whole = seen.tiles
+        var buttons: [CGRect] = []
+        for part in Self.buttons(tree) {
+            let box = try button(part.id, in: tree, as: look)
+            buttons.append(box)
+            drawn.whole[part.id] = box
+            // On a page with room to spare it's as large, so its words are whole.
+            var roomy = look
+            roomy.width = 2000
+            let alone = try button(part.id, in: part, as: roomy)
+            if abs(alone.width - box.width) > 1 || abs(alone.height - box.height) > 1 { drawn.cutShort.append(part.id) }
+        }
         let worded = Self.worded(tree)
         try #require(seen.layouts.count < 128)
-        // Down the page, and along a list's row from its bullet.
+        // Down the page, and along a list's row from its bullet. A button's own words are in its box.
         var texts: [(at: CGPoint, layout: Text.Layout)] = drawn.picture.marks(seen.layouts.count).map { ($0.value, seen.layouts[$0.key]) }
+            .filter { text in !buttons.contains { $0.contains(text.0) } }
         texts.sort { one, other in abs(one.at.y - other.at.y) < 4 ? one.at.x < other.at.x : one.at.y < other.at.y }
         try #require(texts.count == worded.count, "\(texts.count) pieces of words for \(worded)")
         for (part, text) in zip(worded, texts) {
@@ -143,11 +195,14 @@ import Testing
         }
     }
 
-    /// Each piece of words the tree draws, in its order, with the id of its part.
+    private static func buttons(_ node: ComposedNode) -> [ComposedNode] {
+        (node.component == "Screen.Button" ? [node] : []) + node.children.flatMap(buttons)
+    }
+
+    /// Each piece of words the tree draws, in its order, with the id of its part. A button's aren't here.
     private static func worded(_ node: ComposedNode) -> [(id: String, words: String)] {
         let own: [(id: String, words: String)] = switch node.component {
         case "Heading", "Text": [(node.id, node.text("text"))]
-        case "Screen.Button": [(node.id, node.text("label"))]
         case "List": (node.props["items"]?.array ?? []).compactMap(\.string).flatMap { [(node.id, "•"), (node.id, $0)] }
         default: []
         }
@@ -173,7 +228,7 @@ import Testing
         let name = try #require(c.json["screen"]?.string), screen = try #require(Self.file["screens"]?[name])
         let tree = Self.standIn(try ComposedNode(json: screen))
         let width = CGFloat(try #require(c.json["width"]?.number)), isLargest = c.json["text"]?.string == "largest", fromRight = c.json["direction"]?.string == "rtl"
-        let drawn = try draw(tree, width: width, text: isLargest ? .accessibility5 : .large, direction: fromRight ? .rightToLeft : .leftToRight)
+        let drawn = try draw(tree, Look(width: width, text: isLargest ? .accessibility5 : .large, direction: fromRight ? .rightToLeft : .leftToRight))
         #expect(drawn.cutShort.isEmpty, "cut short: \(drawn.cutShort)")
 
         for id in c.ids("centered") {
@@ -217,9 +272,9 @@ import Testing
 
     @Test func aGroupWithNothingInItLeavesNoGap() throws {
         let first = part("first", "Text", ["text": .string("First")]), last = part("last", "Text", ["text": .string("Last")])
-        let without = try draw(part("page", "Stack", [:], [first, last]), width: 320)
+        let without = try draw(part("page", "Stack", [:], [first, last]), Look(width: 320))
         for empty in [part("none", "Screen.Centered"), part("none", "Screen.Centered", [:], [part("inner", "Screen.Centered")])] {
-            let with = try draw(part("page", "Stack", [:], [first, empty, last]), width: 320)
+            let with = try draw(part("page", "Stack", [:], [first, empty, last]), Look(width: 320))
             #expect(with.lines == without.lines)
         }
     }
@@ -227,7 +282,7 @@ import Testing
     /// What a Stack in it, or a list, holds starts where it would anywhere else.
     @Test func aListInItStartsWhereItWould() throws {
         let list = part("list", "List", ["items": .array([.string("Eggs")])])
-        func lines(_ holder: String) throws -> [CGRect] { try draw(part("page", holder, [:], [list]), width: 320).boxes("list") }
+        func lines(_ holder: String) throws -> [CGRect] { try draw(part("page", holder, [:], [list]), Look(width: 320)).boxes("list") }
         let centred = try lines("Screen.Centered")
         #expect(centred.count == 2)
         #expect(try centred == lines("Stack"))

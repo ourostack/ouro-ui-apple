@@ -42,7 +42,12 @@ import UIKit
     private(set) weak var below: UIViewController?
     private(set) weak var window: UIWindow?
     fileprivate(set) var said: Result<String, OuroAppFailure>?
+    /// The system can hold a page back while it gets it ready, as it does the share sheet, and shows nothing of it till then. It only logs
+    /// when it won't open one, so a page that hasn't come by this time never will.
+    var comesBy = ContinuousClock.now + .seconds(10)
+    private var hasCome = false
     private var hasGone = false
+    private var isClosing = false
 
     init(_ controller: Controller, over below: UIViewController) {
         self.controller = controller
@@ -50,15 +55,28 @@ import UIKit
         window = below.viewIfLoaded?.window
     }
 
-    /// False when the system didn't open it, which it only logs.
+    /// False when there's no window to open it in.
     func opens() -> Bool {
-        below?.present(controller, animated: true)
-        return controller.presentingViewController != nil
+        below?.present(controller, animated: true) {
+            self.hasCome = true
+            // Nobody waits for it any more.
+            guard self.isClosing || self.hasGone, !self.controller.isBeingDismissed else { return }
+            self.controller.presentingViewController?.dismiss(animated: true) { self.hasGone = true }
+        }
+        return isOpen
     }
 
     /// Once it has gone it stays gone, whatever the app shows next. A window that's closed takes its pages with it, though they never hear.
     var isOpen: Bool {
-        if !hasGone { hasGone = presenter == nil || window?.windowScene.map { $0.activationState == .unattached } ?? true }
+        guard !hasGone else { return false }
+        if controller.presentingViewController != nil { hasCome = true }
+        let isWindowClosed = window?.windowScene.map { $0.activationState == .unattached } ?? true
+        if hasCome {
+            hasGone = presenter == nil || isWindowClosed
+        } else if isWindowClosed || ContinuousClock.now >= comesBy {
+            hasGone = true
+            said = .failure(.refused)
+        }
         return !hasGone
     }
 
@@ -68,7 +86,9 @@ import UIKit
     }
 
     func close() {
-        guard isOpen, let presenter, let top = presenter.presentedViewController, !top.isBeingPresented, !top.isBeingDismissed else { return }
+        guard isOpen else { return }
+        isClosing = true
+        guard hasCome, let presenter, let top = presenter.presentedViewController, !top.isBeingPresented, !top.isBeingDismissed else { return }
         // What's over the app after that is the app's own, and stays.
         presenter.dismiss(animated: true) { self.hasGone = true }
     }

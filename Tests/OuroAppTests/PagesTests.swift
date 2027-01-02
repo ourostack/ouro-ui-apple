@@ -281,11 +281,31 @@ import MessageUI
         try await until("the app's sheet to go") { below.presentedViewController == nil }
     }
 
+    /// The system holds the sheet back while it gets it ready. That's no reason to open another, or to say it was refused.
+    @Test func oneSheetOpensHoweverLongItTakesToCome() async throws {
+        let system = RealSystem(OuroScreenPlaces()), page = try await open(OuroAppPages(system: system), system)
+        #expect(system.pages.count == 1)
+        #expect(page.controller.presentedViewController == nil)
+        #expect(try await end(page) != nil)
+    }
+
+    /// The system only logs that it won't open a second page over the same one.
+    @Test func aSheetTheSystemNeverOpensIsRefused() async throws {
+        let system = RealSystem(OuroScreenPlaces()), page = try await open(OuroAppPages(system: system), system), below = try #require(page.below)
+        let never = OuroAppSharePage(text: "Join me", url: nil, subject: nil, over: below, parts: OuroScreenPlaces())
+        #expect(never.opens())
+        never.comesBy = .now
+        #expect(!never.isOpen)
+        #expect(never.said == .failure(.refused))
+        #expect(page.isOpen)
+        #expect(try await end(page) != nil)
+    }
+
     /// The text page can say how it ended before it has finished opening.
     @Test func aPageThatIsDoneWhileItIsStillComingCloses() async throws {
         let system = RealSystem(OuroScreenPlaces())
         let page = try #require(system.share(text: "Join me", url: nil, subject: nil) as? OuroAppSharePage)
-        #expect(page.controller.isBeingPresented)
+        #expect(page.controller.presentingViewController == nil || page.controller.isBeingPresented)
         page.closeOnceItCan()
         try await until("the sheet to go") { !page.isOpen && page.controller.presentingViewController == nil }
     }

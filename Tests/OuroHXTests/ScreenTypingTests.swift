@@ -316,11 +316,10 @@ extension KeptFieldTests {
                 sheet.contentView = nil
                 sheet.close()
             }
-            try shown.type("a")
             try shown.compose("に")
             app.press()
             try await shown.until("the press") { app.heard.last == "go press" }
-            #expect(app.heard.first?.hasPrefix("name change aに ") == true)
+            #expect(app.heard == ["name change に 1", "go press"])
             #expect(try !shown.editor().hasMarkedText())
         }
 

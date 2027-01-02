@@ -23,8 +23,13 @@ package struct OuroScreenDrawing: View {
     @State private var focusMemory = OuroScreenFocusMemory()
     @State private var spokenMemory = OuroScreenFocusMemory()
 
+    package init(tree: ComposedNode, components: [String: OuroScreenComponent], focus: OuroScreenFocus? = nil,
+                 send: @escaping @MainActor (OuroScreenEvent) -> Void) {
+        self.init(tree: tree, components: components, focus: focus, answers: nil, send: send)
+    }
+
     package init(tree: ComposedNode, components: [String: OuroScreenComponent], focus wanted: OuroScreenFocus? = nil,
-                 answers: OuroScreenAnswers? = nil, send: @escaping @MainActor (OuroScreenEvent) -> Void) {
+                 answers: OuroScreenAnswers?, send: @escaping @MainActor (OuroScreenEvent) -> Void) {
         self.tree = tree
         self.wanted = wanted
         pen = OuroScreenPen(components: components, answers: answers, send: send)

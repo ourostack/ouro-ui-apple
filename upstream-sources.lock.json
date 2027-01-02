@@ -4,8 +4,8 @@
     {
       "id": "web-fold-hook",
       "repository": "ourostack/ouro-ui",
-      "release": "v1.3.1485",
-      "commit": "9e60c540ca56c1f6b86d6e8d7153bff508061b3f",
+      "release": "v1.3.1518",
+      "commit": "169f65870eff79975f8e2c566676af3e216a6d95",
       "files": [
         {
           "sourcePath": "registry/ouro/lib/ouro/fold-nav-placement.ts",

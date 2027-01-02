@@ -1,11 +1,23 @@
 import Foundation
 import OuroAX
 @testable import OuroReins
+import OuroTestWeb
 import Testing
+
+/// Each test here holds the process's one turn to watch the web, so no other test's watch takes its requests or adds to them.
+private struct HoldsTheWebTurn: SuiteTrait, TestTrait, TestScoping {
+    var isRecursive: Bool { true }
+
+    func scopeProvider(for test: Test, testCase: Test.Case?) -> Self? { testCase == nil ? nil : self }
+
+    func provideScope(for test: Test, testCase: Test.Case?, performing function: @Sendable () async throws -> Void) async throws {
+        try await WebTurn.hold { try await function() }
+    }
+}
 
 /// The guard is process-wide, so these run one at a time. No request here can reach the network: every URL is under
 /// `.invalid` (RFC 2606), and every request is made while a guard is active or through a blocking configuration.
-@Suite("Network guard", .serialized)
+@Suite("Network guard", .serialized, HoldsTheWebTurn())
 struct NetworkGuardTests {
     private static let url = URL(string: "https://reins-guard.example.invalid/v1/recipes?page=1")!
 

@@ -97,6 +97,8 @@ let package = Package(
         .target(name: "OuroTestLoop", path: "Tests/OuroTestLoop"),
         // For a test that reads a Mac window as VoiceOver does: one count of readers for every test in the process (#1064).
         .target(name: "OuroTestReading", path: "Tests/OuroTestReading", swiftSettings: strict),
+        // For a test that watches or blocks what the process asks the web for: one at a time, in every test target (#1073).
+        .target(name: "OuroTestWeb", path: "Tests/OuroTestWeb", swiftSettings: strict),
         .testTarget(name: "OuroFeelTests", dependencies: ["OuroFeelCore"], exclude: ["Spec"], swiftSettings: strict),
 
         // Ouro Reins. No SwiftUI and no XCTest, so an app's UI-free core links it, and so does a headless
@@ -104,7 +106,7 @@ let package = Package(
         .target(name: "OuroReins", dependencies: ["OuroAX"], swiftSettings: strict),
         // A tiny app core driven through Reins: what `ls` and `do` look like, and CI's command-line check.
         .executableTarget(name: "ouro-reins-sample", dependencies: ["OuroReins"], swiftSettings: strict),
-        .testTarget(name: "OuroReinsTests", dependencies: ["OuroReins"], resources: [.copy("Conformance")], swiftSettings: strict),
+        .testTarget(name: "OuroReinsTests", dependencies: ["OuroReins", "OuroTestWeb"], resources: [.copy("Conformance")], swiftSettings: strict),
 
         // Ouro HX's A2UI catalog in SwiftUI, ported from core's ouro-a2ui.mts and proved against core's conformance
         // cases (vendored in Tests/OuroA2UITests/Conformance, pinned in core-provenance.json). Ouro Fluid runs core's own
@@ -124,7 +126,7 @@ let package = Package(
         .testTarget(name: "OuroIdeasServiceTests", dependencies: ["OuroIdeasService", "OuroIdeas"], swiftSettings: strict),
 
         // `__Snapshots__/macOS-<major>` holds the component snapshot references, one folder per host macOS major.
-        .testTarget(name: "OuroHXTests", dependencies: ["OuroHX", "OuroHXTesting", "OuroTestLoop", "OuroTestReading", "OuroA2UI", "OuroAX"], exclude: ["__Snapshots__"], resources: [.copy("Specs")], swiftSettings: strict),
+        .testTarget(name: "OuroHXTests", dependencies: ["OuroHX", "OuroHXTesting", "OuroTestLoop", "OuroTestReading", "OuroTestWeb", "OuroA2UI", "OuroAX"], exclude: ["__Snapshots__"], resources: [.copy("Specs")], swiftSettings: strict),
         .testTarget(name: "OuroAXTests", dependencies: ["OuroAX", "OuroAXTesting"], swiftSettings: strict),
         .testTarget(
             name: "OuroAXTestingTests",

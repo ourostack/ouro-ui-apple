@@ -75,7 +75,7 @@ struct SettingsScreen: View {
             }
         }
         .padding()
-        .preferredColorScheme(appearance == .system ? nil : appearance == .dark ? .dark : .light)
+        .ouroColorScheme(appearance == .system ? nil : appearance == .dark ? .dark : .light)
         .ouroSheet(isPresented: $confirmDelete, title: "Delete your account?", description: "This removes your settings for good.") {
             EmptyView()
         } footer: {

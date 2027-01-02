@@ -78,6 +78,9 @@ public struct OuroPagePalette: Sendable {
 /// It is the window's own page, or a tab's: it brings the bar, so give it no `NavigationStack`, scroll view or margin of your
 /// own around it. Its title is the one level 1 heading.
 ///
+/// On a `fill` the clock is black or white like the title. That needs an app with its own light and dark setting to use
+/// ``SwiftUICore/View/ouroColorScheme(_:)``: under `preferredColorScheme` SwiftUI colours the clock by the scheme alone.
+///
 /// With `onRefresh`, a person can pull the page down, press Command-R, or use the action a screen reader offers. On a Mac, and on
 /// an iPhone or iPad with a pointer, the bar has a button too. They ask once: until `onRefresh` has returned and `isRefreshing`
 /// is false, a spinner turns and asking again does nothing. Set `isRefreshing` when something else started it.

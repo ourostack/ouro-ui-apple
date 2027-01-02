@@ -471,11 +471,13 @@ jobs:
           set -euo pipefail
           defaults write -g AppleKeyboardUIMode -int 2
           OURO_REPLAY=1 swift test --skip-build --filter ReplayKitTests 2>&1 | tee "$RUNNER_TEMP/behaviour.txt"
-          cases=$(jq -s '[.[] | (.behaviour // []) | length] | add' Tests/OuroHXTests/Specs/*.spec.json)
+          # A case with a drag needs a finger: the gallery's iPhone does it, and prints its line in that job.
+          cases=$(jq -s '[.[] | (.behaviour // [])[] | select(any(.steps[]; .input.drag) | not)] | length' Tests/OuroHXTests/Specs/*.spec.json)
           lines=$(grep -cE 'behaviour [a-z-]+/[a-z0-9-]+: ' "$RUNNER_TEMP/behaviour.txt" || true)
           [ "$lines" = "$cases" ] || { echo "::error::$lines of $cases behaviour cases printed a line, so the rest never ran."; exit 1; }
           for test in 'selectDoes(_:) with 4 test cases' 'takesAnAssistivePress(_:_:) with 2 test cases' 'tabNeverReachesAFieldBehindTheDialog()' \
             'typingGoesOnWhereItWas(_:_:) with 12 test cases' 'typingGoesOnAfterTextTheDialogChanged()' 'escapeClosesOnlyTheDialogOnTop(_:) with 4 test cases' \
+            'aSheetHearsOnlyTheEscapeThatClosesIt()' \
             'aScreensButtonTellsTheAppEachPressAndHowItArrived()' 'aSecondTapOnAButtonTheFirstTurnedOffIsRefused()' 'aTapOnDeleteThreePhotosNeverDeletesFive()' \
             'aScreensRowDoesWhatItsSpecSays()' 'aTapOnWhatOnlyShowsOpensTheRow()'; do
             grep -qF "$test passed" "$RUNNER_TEMP/behaviour.txt" || { echo "::error::The kit's own $test never ran."; exit 1; }
@@ -840,6 +842,8 @@ jobs:
             -destination "id=$UDID" -resultBundlePath ".build/$name.xcresult" $only || status=$?
           # Xcode writes this line at every launch. Left in, it pushes the failed tests' names out of the tail.
           grep -E "error|failed|passed|Executed|TEST" ".build/$name.log" | grep -v IDELaunchParametersSnapshot | tail -80
+          # Core's behaviour cases that take a finger, one line each, for web's cross-kit grid (ourostack/ouro-ui#6207).
+          grep -ohE 'behaviour [a-z-]+/[a-z0-9-]+: (pass|FAIL).*' ".build/$name.log" | sort -u || true
           # The machine's failure, not the app's (scripts/ci-ui-infra.sh): the shard runs again on a fresh runner.
           if [ "$status" -ne 0 ] && cause="$(sh scripts/ci-ui-infra.sh ".build/$name.log" ".build/$name.xcresult")"; then
             sh scripts/ci-broken-runner.sh "Gallery UI shard $SHARD: \"$cause\"" ".build/$name.log"; exit $?

@@ -1,4 +1,4 @@
-import OuroHX
+@_spi(OuroReplay) import OuroHX
 import SwiftUI
 
 final class SheetsGalleryPage: GalleryComponentPage {
@@ -6,7 +6,7 @@ final class SheetsGalleryPage: GalleryComponentPage {
     override class var title: String { "Sheets" }
     override class var aliases: [String] { ["sheets"] }
     @MainActor override class var content: AnyView {
-        AnyView(Group { if SheetHandover.kind == "rows" { SheetRows() } else if SheetHandover.kind != nil { SheetHandover() } else { SheetsPage() } })
+        AnyView(Group { if UserDefaults.standard.bool(forKey: "sheetReplay") { SheetReplay() } else if SheetHandover.kind == "rows" { SheetRows() } else if SheetHandover.kind != nil { SheetHandover() } else { SheetsPage() } })
     }
 }
 
@@ -107,6 +107,132 @@ private struct SheetRows: View {
                     Button("Both") { NotificationCenter.default.post(name: Self.next, object: nil) }
                 }
                 .onReceive(NotificationCenter.default.publisher(for: Self.next)) { _ in if name == "Second" { opens = true } }
+        }
+    }
+}
+
+/// `-sheetReplay 1`: core's sheet case `scrolling-cookbooks`, open, for SheetReplayTests. What the app heard and what was
+/// announced are on the page behind it, as the JSON the comparison reads.
+private struct SheetReplay: View {
+    private struct Heard: Encodable {
+        struct Fired: Encodable { var event = "close"; var reason: String }
+        var fires: [Fired] = []
+        var announce: [String] = []
+        var gone = 0
+    }
+
+    @State private var open = false
+    /// The sheet's height, which SheetReplayTests sets so that its body shows 240 points on screen.
+    private let height = UserDefaults.standard.object(forKey: "sheetReplayHeight") == nil ? 324 : CGFloat(UserDefaults.standard.double(forKey: "sheetReplayHeight"))
+    @State private var heard = Heard()
+    private let cookbooks = ["Apple", "Apricot", "Berry", "Bread", "Cake", "Citrus", "Dinner", "Lunch", "Pasta", "Salad", "Soup", "Supper"]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            OuroButton("Open cookbook") { open = true }
+            Text(verbatim: (try? JSONEncoder().encode(heard)).map { String(decoding: $0, as: UTF8.self) } ?? "")
+                .accessibilityIdentifier("sheet.heard")
+        }
+        .ouroSheet(isPresented: $open, title: "Choose a cookbook", detents: [.height(height)], onDismiss: { heard.gone += 1 }, onClose: { heard.fires.append(.init(reason: $0.rawValue)) }) {
+            VStack(spacing: 0) {
+                ForEach(cookbooks, id: \.self) { Row(name: $0) { open = false } }
+            }
+            .modifier(DismissesOnceScrolled())
+            #if os(iOS)
+            .background { if let when = DismissesOncePulled.When.asked { DismissesOncePulled(when: when) } }
+            #endif
+        }
+        .onAppear {
+            OuroAnnounce.heard = { heard.announce.append($0) }
+            open = true
+        }
+    }
+
+    /// `-sheetReplayDismiss 40`: the app calls `dismiss()` once the cookbooks have scrolled that far; 0 is a second after
+    /// they appear, with nobody touching them.
+    private struct DismissesOnceScrolled: ViewModifier {
+        @Environment(\.dismiss) private var dismiss
+        @State private var scrolled = false
+        /// Nil for an app that never does, or does it for a pull.
+        private let far = UserDefaults.standard.string(forKey: "sheetReplayDismiss").flatMap(Double.init)
+
+        func body(content: Content) -> some View {
+            content
+                .onGeometryChange(for: Bool.self) { [far] in ($0.bounds(of: .scrollView)?.minY ?? 0) > (far ?? .infinity) } action: { scrolled = $0 }
+                .onChange(of: scrolled) { if scrolled, far != 0 { dismiss() } }
+                .task {
+                    guard far == 0 else { return }
+                    try? await Task.sleep(for: .seconds(1))
+                    if !Task.isCancelled { dismiss() }
+                }
+        }
+    }
+
+    #if os(iOS)
+    /// `-sheetReplayDismiss pull`: the app calls `dismiss()` while a finger pulls the sheet away. `-sheetReplayDismiss let-go`:
+    /// while it springs back from a pull let go early. It reads where the sheet is drawn, since UIKit moves it, not SwiftUI.
+    private struct DismissesOncePulled: UIViewRepresentable {
+        enum When: String {
+            case pull, letGo = "let-go"
+            static var asked: When? { UserDefaults.standard.string(forKey: "sheetReplayDismiss").flatMap(When.init) }
+        }
+
+        let when: When
+        @Environment(\.dismiss) private var dismiss
+
+        func makeUIView(context: Context) -> Probe { Probe(when: when) { dismiss() } }
+        func updateUIView(_ probe: Probe, context: Context) {}
+
+        final class Probe: UIView {
+            private let when: When
+            private let dismiss: () -> Void
+            private var link: CADisplayLink?
+            /// How high the sheet rose, and how far down it has been pulled since.
+            private var rest = CGFloat.infinity
+            private var lowest = -CGFloat.infinity
+            private var still = 0
+
+            init(when: When, dismiss: @escaping () -> Void) {
+                self.when = when
+                self.dismiss = dismiss
+                super.init(frame: .zero)
+            }
+
+            required init?(coder: NSCoder) { nil }
+
+            override func didMoveToWindow() {
+                super.didMoveToWindow()
+                link?.invalidate()
+                link = window == nil ? nil : CADisplayLink(target: self, selector: #selector(look))
+                link?.add(to: .main, forMode: .common)
+            }
+
+            @objc private func look() {
+                guard let drawn = layer.presentation(), let screen = window?.layer.presentation() else { return }
+                let top = drawn.convert(CGPoint.zero, to: screen).y
+                // Not before it has risen and stood still for half a second.
+                guard still >= 30 else {
+                    still = abs(top - rest) < 0.5 ? still + 1 : 0
+                    rest = top
+                    return
+                }
+                lowest = max(lowest, top)
+                guard lowest > rest + 25, when == .pull || (top < lowest - 5 && top > rest + 1) else { return }
+                link?.invalidate()
+                dismiss()
+            }
+        }
+    }
+    #endif
+
+    private struct Row: View {
+        let name: String
+        let pick: () -> Void
+        /// 46 points in a sheet, which iOS draws at 96%: 44 on screen.
+        @Environment(\.ouroTouchTarget) private var target
+        var body: some View {
+            Button(action: pick) { Text(name).frame(maxWidth: .infinity, minHeight: target, alignment: .leading).contentShape(Rectangle()) }
+                .buttonStyle(.plain)
         }
     }
 }

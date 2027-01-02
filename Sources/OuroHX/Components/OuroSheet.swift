@@ -225,6 +225,18 @@ public enum OuroSheetMetrics {
     }
 }
 
+/// How a person closed a sheet: core's `close` reasons.
+public enum OuroSheetCloseReason: String, Sendable, CaseIterable {
+    /// Escape or Command-period, or VoiceOver's escape.
+    case escape
+    /// The sheet's close button.
+    case closeButton = "close-button"
+    /// A press outside the sheet.
+    case outsidePress = "outside-press"
+    /// The sheet pulled down until it went.
+    case drag
+}
+
 extension View {
     /// Presents a sheet with Ouro HX's header, body and actions row: web's `Sheet`.
     ///
@@ -240,7 +252,11 @@ extension View {
     /// - Its close button, at the top, is 44 points as drawn and named `closeLabel`, so VoiceOver users can always close it.
     ///   VoiceOver reads it last, after the content and the actions, and Escape presses it (core's `focus.order` and
     ///   `keyboard.operable`), unless a dialog presented inside the sheet is open. However the sheet closes, VoiceOver
-    ///   then goes back to the control that opened it (`focus.returns`).
+    ///   then goes back to the control that opened it (`focus.returns`). On a Mac the keyboard's focus starts on the
+    ///   sheet's content, and the title is announced as it opens.
+    /// - `onClose` hears that the person closed it, and how, once it has gone and just before `onDismiss`. It doesn't
+    ///   run when your code sets `isPresented` to false or calls `dismiss()`. One exception, on a Mac: a `dismiss()` your
+    ///   own handler for Escape calls is heard as `escape`; set `isPresented` there if it shouldn't be.
     /// - Without `detents` the sheet fits its content (up to the screen); pass `[.medium, .large]` to let it rest
     ///   at half height and drag up.
     /// - iOS draws a sheet below full height at 96%, so controls inside are sized to 46 points (`ouroTouchTarget`);
@@ -261,12 +277,43 @@ extension View {
         detents: Set<PresentationDetent>? = nil,
         closeLabel: String = "Close",
         onDismiss: (() -> Void)? = nil,
+        onClose: ((OuroSheetCloseReason) -> Void)?,
         @ViewBuilder content: @escaping () -> Content,
         @ViewBuilder footer: @escaping () -> Footer
     ) -> some View {
         OuroAccessibleName.check(title, as: "ouroSheet's title")
         OuroAccessibleName.check(closeLabel, as: "ouroSheet's closeLabel")
-        return modifier(OuroSheetModifier(isPresented: isPresented, title: title, description: description, hideTitle: hideTitle, detents: detents, closeLabel: closeLabel, onDismiss: onDismiss, sheetContent: content, footer: footer))
+        return modifier(OuroSheetModifier(isPresented: isPresented, title: title, description: description, hideTitle: hideTitle, detents: detents, closeLabel: closeLabel, onDismiss: onDismiss, onClose: onClose, sheetContent: content, footer: footer))
+    }
+
+    /// A sheet for an app that doesn't need to hear how it closed.
+    public func ouroSheet<Content: View, Footer: View>(
+        isPresented: Binding<Bool>,
+        title: String,
+        description: String? = nil,
+        hideTitle: Bool = false,
+        detents: Set<PresentationDetent>? = nil,
+        closeLabel: String = "Close",
+        onDismiss: (() -> Void)? = nil,
+        @ViewBuilder content: @escaping () -> Content,
+        @ViewBuilder footer: @escaping () -> Footer
+    ) -> some View {
+        ouroSheet(isPresented: isPresented, title: title, description: description, hideTitle: hideTitle, detents: detents, closeLabel: closeLabel, onDismiss: onDismiss, onClose: nil, content: content, footer: footer)
+    }
+
+    /// A sheet with no actions row, which hears how it closed.
+    public func ouroSheet<Content: View>(
+        isPresented: Binding<Bool>,
+        title: String,
+        description: String? = nil,
+        hideTitle: Bool = false,
+        detents: Set<PresentationDetent>? = nil,
+        closeLabel: String = "Close",
+        onDismiss: (() -> Void)? = nil,
+        onClose: ((OuroSheetCloseReason) -> Void)?,
+        @ViewBuilder content: @escaping () -> Content
+    ) -> some View {
+        ouroSheet(isPresented: isPresented, title: title, description: description, hideTitle: hideTitle, detents: detents, closeLabel: closeLabel, onDismiss: onDismiss, onClose: onClose, content: content) { EmptyView() }
     }
 
     /// A sheet with no actions row.
@@ -280,7 +327,7 @@ extension View {
         onDismiss: (() -> Void)? = nil,
         @ViewBuilder content: @escaping () -> Content
     ) -> some View {
-        ouroSheet(isPresented: isPresented, title: title, description: description, hideTitle: hideTitle, detents: detents, closeLabel: closeLabel, onDismiss: onDismiss, content: content) { EmptyView() }
+        ouroSheet(isPresented: isPresented, title: title, description: description, hideTitle: hideTitle, detents: detents, closeLabel: closeLabel, onDismiss: onDismiss, onClose: nil, content: content) { EmptyView() }
     }
 }
 
@@ -292,6 +339,8 @@ private struct OuroSheetModifier<SheetContent: View, Footer: View>: ViewModifier
     let detents: Set<PresentationDetent>?
     let closeLabel: String
     let onDismiss: (() -> Void)?
+    /// Hears that a person closed it, and how.
+    let onClose: ((OuroSheetCloseReason) -> Void)?
     let sheetContent: () -> SheetContent
     let footer: () -> Footer
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -310,7 +359,7 @@ private struct OuroSheetModifier<SheetContent: View, Footer: View>: ViewModifier
     /// sheet would sit across the fold.
     private var onBookPage: Bool { bookSheets != nil && posture.book != nil }
 
-    private func close() { bookSheet.close() }
+    private func close(_ reason: OuroSheetCloseReason) { bookSheet.close(reason) }
 
     /// Hands the fold reader the sheet as it is now. Called as this view is drawn, so the sheet shows what the view
     /// holds; the reader draws it again on the next turn of the run loop.
@@ -319,7 +368,7 @@ private struct OuroSheetModifier<SheetContent: View, Footer: View>: ViewModifier
         let item = bookSheet
         let scope = self.scope
         item.make = { page in
-            AnyView(OuroSheetBody(title: title, description: description, hideTitle: hideTitle, detents: detents, closeLabel: closeLabel, close: close, content: sheetContent, footer: footer, bookPage: page)
+            AnyView(OuroSheetBody(title: title, description: description, hideTitle: hideTitle, detents: detents, closeLabel: closeLabel, close: { close(.closeButton) }, content: sheetContent, footer: footer, bookPage: page, onEscape: { close(.escape) }, tellsEscape: onClose != nil)
                 .environment(\.ouroKeptScope, scope)
                 .environment(\.self, item.around.withLockUnchecked { $0 }))
         }
@@ -335,12 +384,19 @@ private struct OuroSheetModifier<SheetContent: View, Footer: View>: ViewModifier
         if !shown, was || bookSheet.closedUnshown { focusReturn.restore(); reportDismissal() }
     }
 
-    private func reportDismissal() { if bookSheet.takeDismissal() { onDismiss?() } }
+    private func reportDismissal() { if bookSheet.takeDismissal() { tellClosed() } }
+
+    /// The app hears how the person closed it, if a person did, then that it has gone.
+    private func tellClosed() {
+        if let reason = bookSheet.takeReason() { onClose?(reason) }
+        onDismiss?()
+    }
 
     func body(content: Content) -> some View {
         let onBookPage = self.onBookPage
         let bookSheet = self.bookSheet
-        let _ = bookSheet.close = { [weak bookSheet, shown = $shown, reduceMotion] in
+        let _ = bookSheet.close = { [weak bookSheet, shown = $shown, reduceMotion] reason in
+            if shown.wrappedValue { bookSheet?.reason = reason }
             withTransaction(OuroSheetMetrics.transaction(reduceMotion: reduceMotion)) { shown.wrappedValue = false }
             bookSheet?.closesNext()
         }
@@ -360,7 +416,7 @@ private struct OuroSheetModifier<SheetContent: View, Footer: View>: ViewModifier
             }
             .onDisappear {
                 bookSheets?.hide(bookSheet)
-                if bookSheet.ownerWent(open: isPresented) { onDismiss?() }
+                if bookSheet.ownerWent(open: isPresented) { tellClosed() }
                 if isPresented, let back = bookSheet.handsBack() { _ = kept?.hold(scope, back) }
             }
             .onChange(of: onBookPage) { placeBookSheet() }
@@ -368,6 +424,8 @@ private struct OuroSheetModifier<SheetContent: View, Footer: View>: ViewModifier
                 if now { focusReturn.remember() }
                 // Not as `shown` changes: a layout swapped for another shows a sheet that was open already.
                 kept?.forget(scope: scope)
+                // Still shown here, so the app closed it.
+                if !now, shown { bookSheet.forgetReason() }
                 if now { bookSheet.opens(after: kept?.hold(scope, bookSheet)) } else { bookSheet.closes() }
                 guard now != shown else { return }
                 withTransaction(OuroSheetMetrics.transaction(reduceMotion: reduceMotion)) { shown = now }
@@ -378,9 +436,19 @@ private struct OuroSheetModifier<SheetContent: View, Footer: View>: ViewModifier
             }
             // However it closed, focus goes back to what opened it once it has gone. (Leaving for a book's page, as
             // the Duo is opened flat with the sheet up, is not closing.)
-            .sheet(isPresented: Binding(get: { shown && !onBookPage && !waits }, set: { if !$0, !bookSheet.onPage, !bookSheet.gone { shown = false; bookSheet.closesNext() } }),
+            .sheet(isPresented: Binding(get: { shown && !onBookPage && !waits }, set: { if !$0, !bookSheet.onPage, !bookSheet.gone { if shown { bookSheet.systemCloses() }; shown = false; bookSheet.closesNext() } }),
                    onDismiss: { if !shown { focusReturn.restore(); reportDismissal() } }) {
-                OuroSheetBody(title: title, description: description, hideTitle: hideTitle, detents: detents, closeLabel: closeLabel, close: close, content: sheetContent, footer: footer)
+                OuroSheetBody(title: title, description: description, hideTitle: hideTitle, detents: detents, closeLabel: closeLabel, close: { close(.closeButton) }, content: sheetContent, footer: footer, onEscape: { close(.escape) }, tellsEscape: onClose != nil)
+                    #if os(macOS)
+                    .environment(\.ouroFocusEdges, focusReturn.edges)
+                    .onAppear {
+                        focusReturn.enter(pastHeader: true)
+                        // High, so focus arriving in the sheet doesn't cut the title off. The description waits for it.
+                        for (index, words) in OuroDialogMetrics.announcements(title: title, description: description).enumerated() {
+                            OuroAnnounce.post(words, priority: .high, queued: index > 0)
+                        }
+                    }
+                    #endif
                     .environment(\.ouroTouchTarget, OuroSheetMetrics.touchTarget)
                     .environment(\.ouroFoldPosture, posture)
                     .environment(\.ouroKeptScope, scope)
@@ -400,6 +468,13 @@ struct OuroSheetBody<Content: View, Footer: View>: View {
     let footer: () -> Footer
     /// The height of the book's page the sheet rests on, when a fold reader draws it there and not the system.
     var bookPage: CGFloat? = nil
+    /// Closes the sheet for Escape.
+    var onEscape: (() -> Void)? = nil
+    /// Whether the app hears Escape apart from the close button.
+    var tellsEscape = false
+    #if os(macOS)
+    @Environment(\.ouroFocusEdges) private var edges
+    #endif
     @Environment(\.ouroTheme) private var theme
     @Environment(\.colorScheme) private var scheme
     @Environment(\.colorSchemeContrast) private var contrast
@@ -472,7 +547,7 @@ struct OuroSheetBody<Content: View, Footer: View>: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            Button(action: surface.escape) {
+            Button(action: pressClose) {
                 // A round close button, a solid muted disc as on Apple's own opaque sheets (glass would not show on
                 // an opaque surface); drawn smaller than its target, which stays the full size.
                 // A fixed glyph: it stays inside its disc at every text size; the button's name is what VoiceOver
@@ -486,11 +561,11 @@ struct OuroSheetBody<Content: View, Footer: View>: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.ouroPress)
-            .ouroReturnPresses(surface.escape)
+            .ouroReturnPresses(pressClose)
             .accessibilityLabel(closeLabel)
             .accessibilityIdentifier(OuroSheetMetrics.closeIdentifier)
             // Escape, or Command-period, closes it wherever focus is, or with none.
-            .keyboardShortcut(dialogOpen ? nil : .cancelAction)
+            .keyboardShortcut(dialogOpen || hasEscapeKey ? nil : .cancelAction)
             // Drawn at the top, read last: after the content and the actions, as web's is.
             .accessibilitySortPriority(-1)
             // The disc's edge 17 points in from the sheet's, where iOS 26 sets its own.
@@ -535,11 +610,14 @@ struct OuroSheetBody<Content: View, Footer: View>: View {
         // macOS has no accessibility text sizes or on-screen keyboard: the title and actions stay put, the body scrolls.
         VStack(alignment: .leading, spacing: 0) {
             headerRow
+                .overlay(alignment: .bottom) { edge(.content) }
             ScrollView { bodyContent }
                 .scrollBounceBehavior(.basedOnSize)
                 .onScrollGeometryChange(for: CGFloat.self) { $0.contentSize.height } action: { _, h in bodyHeight = h }
             actionsRow
         }
+        .overlay(alignment: .top) { edge(.top) }
+        .overlay(alignment: .bottom) { edge(.bottom) }
         #else
         // At the accessibility sizes the whole sheet scrolls, title and actions too, so with the keyboard up nothing is
         // squeezed or pushed past the top of the screen; as the keyboard arrives, the field being typed in comes into
@@ -646,16 +724,60 @@ struct OuroSheetBody<Content: View, Footer: View>: View {
         #endif
     }
 
+    #if os(macOS)
+    @ViewBuilder private func edge(_ place: OuroFocusEdges.Place) -> some View {
+        if let edges {
+            OuroFocusEdge(place: place, edges: edges).frame(height: 1).accessibilityHidden(true)
+        }
+    }
+    #endif
+
+    /// Whether Escape has a button of its own. iOS doesn't say which key or finger pressed a button, so only a second one
+    /// can tell them apart; a Mac does (``OuroEscapeKey``).
+    private var hasEscapeKey: Bool {
+        #if os(macOS)
+        false
+        #else
+        tellsEscape
+        #endif
+    }
+
+    /// The close button has Escape's shortcut too, unless Escape has its own button, and Escape closes what is on top.
+    private func pressClose() {
+        #if os(macOS)
+        let escape = !tellsEscape || OuroEscapeKey.isPressed
+        #else
+        let escape = !hasEscapeKey
+        #endif
+        if escape { surface.escape() } else { close() }
+    }
+
+    /// As big as a control, though nobody sees or touches it: XCTest's audits read it all the same.
+    @ViewBuilder private var escapeKey: some View {
+        if hasEscapeKey {
+            Button(action: surface.escape) { Color.clear.frame(width: OuroSheetMetrics.closeTarget, height: OuroSheetMetrics.closeTarget) }
+                .buttonStyle(.plain)
+                .keyboardShortcut(dialogOpen ? nil : .cancelAction)
+                .focusable(false)
+                .opacity(0)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
+    }
+
     var body: some View {
         let p = OuroSheetPalette(style: OuroHXStyle(theme: theme, scheme: scheme, contrast: contrast))
         let _ = surface.close = close
+        let _ = surface.closeByEscape = onEscape
         layout
         .onPreferenceChange(OuroDialogOpenKey.self) { [dialogOpen = $dialogOpen] in dialogOpen.wrappedValue = $0 }
-        #if !os(macOS)
-        // A container the audit helper can find; on macOS it would add a group VoiceOver has to enter, and nothing
-        // there is scaled.
+        .background { escapeKey }
+        // A container the audit helper can find, and one that names the sheet and takes VoiceOver's escape.
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(OuroSheetMetrics.accessibilityIdentifier)
+        .modifier(SheetEscape(action: onEscape))
+        #if os(macOS)
+        .accessibilityLabel(Text(title))
         #endif
         #if os(macOS)
         // macOS has no detents and sizes a sheet to its content's ideal size, which a ScrollView doesn't give.
@@ -670,6 +792,18 @@ struct OuroSheetBody<Content: View, Footer: View>: View {
         .onAppear { withAnimation(OuroMotion.animation(.base, reduceMotion: reduceMotion)) { visible = true } }
         .ouroWindow(of: surface)
         .onAppear { surface.open() }
+    }
+}
+
+/// VoiceOver's escape closes the sheet, when something is given to do it.
+private struct SheetEscape: ViewModifier {
+    let action: (() -> Void)?
+    func body(content: Content) -> some View {
+        if let action {
+            content.accessibilityAction(.escape, action)
+        } else {
+            content
+        }
     }
 }
 

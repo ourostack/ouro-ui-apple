@@ -16,6 +16,17 @@ import SwiftUI
     private static var openMenu: NSMenu?
     let window: NSWindow = ReplayWindow.shared
     var menu: NSMenu? { Self.openMenu }
+    /// The window a key goes to: the replay's own, or the sheet open on it.
+    private static var frontmost: NSWindow { shared.attachedSheet ?? shared }
+    private static weak var keyed: NSWindow?
+    /// The app's own handler for keys, which gets each key press before the window does, as an `NSEvent` local monitor would:
+    /// a monitor hears only what goes through `NSApplication.sendEvent(_:)`. Returns whether it took the key.
+    var appTakesKey: ((NSEvent) -> Bool)? {
+        get { Self.appTakesKey }
+        set { Self.appTakesKey = newValue }
+    }
+    private static var appTakesKey: ((NSEvent) -> Bool)?
+    var front: NSWindow { Self.frontmost }
     /// Each menu that opened or closed and each key the window got since the page came, in order. A key an open menu takes never
     /// reaches the window.
     private static var happened: [String] = []
@@ -53,10 +64,17 @@ import SwiftUI
             looping = true
             let app = NSApplication.shared
             while true {
+                // A sheet acts as the key window from the turn it opens, and the window again once it has gone.
+                if started, frontmost !== keyed {
+                    keyed = frontmost
+                    frontmost.alphaValue = 0
+                    frontmost.becomeKey()
+                }
                 if let event = app.nextEvent(matching: .any, until: Date(timeIntervalSinceNow: 0.05), inMode: .default, dequeue: true) {
+                    if event.type == .keyDown, appTakesKey?(event) == true { continue }
                     if event.type == .keyDown || event.type == .keyUp {
                         if event.type == .keyDown { note("the window got key \(event.keyCode)") }
-                        shared.sendEvent(event)
+                        frontmost.sendEvent(event)
                     } else {
                         app.sendEvent(event)
                     }
@@ -72,6 +90,7 @@ import SwiftUI
         Self.host.rootView = AnyView(page.id(UUID()))
         guard !Self.started else { return }
         Self.started = true
+        Self.keyed = window
         window.isReleasedWhenClosed = false
         window.contentView = Self.host
         window.alphaValue = 0
@@ -85,6 +104,7 @@ import SwiftUI
 
     /// Takes the page away and waits until it has gone, so SwiftUI lets go of its focus before the next one comes.
     func close() async {
+        appTakesKey = nil
         menu?.cancelTracking()
         window.makeFirstResponder(nil)
         Self.host.rootView = AnyView(EmptyView())
@@ -108,7 +128,7 @@ import SwiftUI
         for type in [NSEvent.EventType.keyDown, .keyUp] {
             let event = NSEvent.keyEvent(
                 with: type, location: .zero, modifierFlags: shift ? .shift : [], timestamp: ProcessInfo.processInfo.systemUptime,
-                windowNumber: window.windowNumber, context: nil, characters: typed, charactersIgnoringModifiers: typed, isARepeat: false, keyCode: code)
+                windowNumber: front.windowNumber, context: nil, characters: typed, charactersIgnoringModifiers: typed, isARepeat: false, keyCode: code)
             NSApp.postEvent(try event.orThrow("no event for \(name)"), atStart: false)
         }
     }
@@ -120,7 +140,7 @@ import SwiftUI
 
     /// Clicks at a point on screen, in the replay's window or a menu's.
     func click(at screen: CGPoint, in window: NSWindow? = nil) {
-        let window = window ?? self.window, point = window.convertPoint(fromScreen: screen)
+        let window = window ?? front, point = window.convertPoint(fromScreen: screen)
         Self.act {
             for type in [NSEvent.EventType.mouseMoved, .leftMouseDown, .leftMouseUp] {
                 guard let event = NSEvent.mouseEvent(
@@ -179,10 +199,11 @@ import SwiftUI
         func all(depth: Int = 0) -> [Node] { depth > 60 ? [] : [self] + children.flatMap { $0.all(depth: depth + 1) } }
     }
 
-    var nodes: [Node] { window.contentView.map { Node(object: $0).all() } ?? [] }
+    var nodes: [Node] { front.contentView.map { Node(object: $0).all() } ?? [] }
 
     /// Where the control with the keyboard's focus is, on screen.
     var focused: CGRect? {
+        let window = front
         guard var view = window.firstResponder as? NSView else { return nil }
         if let editor = view as? NSTextView, editor.isFieldEditor, let field = editor.delegate as? NSView { view = field }
         return view === window.contentView ? nil : window.convertToScreen(view.convert(view.bounds, to: nil))
@@ -191,7 +212,7 @@ import SwiftUI
     // MARK: Acting as the key window
 
     private func actAsKey() {
-        let app = NSApplication.shared, window = window
+        let app = NSApplication.shared
         let ask = NSSelectorFromString("accessibilitySetValue:forAttribute:")
         // SwiftUI on a Mac builds its accessibility nodes only once an assistive client asks (the gallery's ActionsRecord).
         _ = app.perform(ask, with: true, with: "AXEnhancedUserInterface")
@@ -201,13 +222,19 @@ import SwiftUI
         replace("isActive", with: yes)
         replace("isFullKeyboardAccessEnabled", with: navigates)
 
+        let isKey: @convention(block) (NSWindow) -> ObjCBool = { window in
+            nonisolated(unsafe) let window = window
+            return MainActor.assumeIsolated { ObjCBool(window === ReplayWindow.shared.attachedSheet) }
+        }
+        replace("isKeyWindow", of: NSWindow.self, with: isKey)
+
         // AppKit finds what an action with no target is for through the app's key window, which this one isn't.
         let find = #selector(NSApplication.target(forAction:to:from:)), send = #selector(NSApplication.sendAction(_:to:from:))
         typealias Find = @convention(c) (NSApplication, Selector, Selector, AnyObject?, AnyObject?) -> AnyObject?
         typealias Send = @convention(c) (NSApplication, Selector, Selector, AnyObject?, AnyObject?) -> ObjCBool
         let found = unsafeBitCast(app.method(for: find), to: Find.self), sent = unsafeBitCast(app.method(for: send), to: Send.self)
         let responder: @MainActor (Selector) -> NSResponder? = { action in
-            sequence(first: window.firstResponder ?? window, next: \.nextResponder).first { $0.responds(to: action) }
+            sequence(first: ReplayWindow.frontmost.firstResponder ?? ReplayWindow.frontmost, next: \.nextResponder).first { $0.responds(to: action) }
         }
         let finds: @convention(block) (NSApplication, Selector, AnyObject?, AnyObject?) -> AnyObject? = { app, action, target, sender in
             (target == nil ? MainActor.assumeIsolated { responder(action) } : nil) ?? found(app, find, action, target, sender)
@@ -235,8 +262,8 @@ import SwiftUI
         }
     }
 
-    private func replace(_ selector: String, with block: Any) {
-        guard let method = class_getInstanceMethod(NSApplication.self, NSSelectorFromString(selector)) else { return }
+    private func replace(_ selector: String, of type: AnyClass = NSApplication.self, with block: Any) {
+        guard let method = class_getInstanceMethod(type, NSSelectorFromString(selector)) else { return }
         method_setImplementation(method, imp_implementationWithBlock(block))
     }
 }
@@ -247,7 +274,7 @@ struct ReplayError: Error, CustomStringConvertible {
 }
 
 extension Optional {
-    fileprivate func orThrow(_ words: String) throws -> Wrapped {
+    func orThrow(_ words: String) throws -> Wrapped {
         guard let self else { throw ReplayError(words) }
         return self
     }

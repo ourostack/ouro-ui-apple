@@ -120,6 +120,10 @@ SUITES = {
                           "ComponentClaimTests/testAToastShowsAboveASheet": 17.3,
                           "ComponentClaimTests/testATallSheetOpensAtItsTopAtTheLargestSize": 16.1,
                           "ComponentClaimTests/testAToastWithAnActionWaits": 21.2,
+                          # Not measured yet: one launch each, and the second opens the sheet three times.
+                          "ComponentClaimTests/testCoresDragClosesTheSheet": 20.0,
+                          "ComponentClaimTests/testAnAppHearsHowItsSheetClosed": 35.0,
+                          "ComponentClaimTests/testAnAppsOwnDismissIsNotADrag": 95.0,
                           "FeelTests/testAToastStackArrivesWithoutJumpsGhostsOrALongSettle": 8.4,
                           "ComponentClaimTests/testTheAuditWaitsOutASystemBanner": 20.7},
                 # The catch-all: it also audits every page no other shard names (UNMEASURED_PAGE seconds each in `plan`).

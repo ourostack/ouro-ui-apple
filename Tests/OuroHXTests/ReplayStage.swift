@@ -1,6 +1,6 @@
 #if os(macOS)
 import AppKit
-@testable import OuroHX
+@_spi(OuroReplay) @testable import OuroHX
 import SwiftUI
 
 /// Runs core's `behaviour` cases on this kit's own components in a ``ReplayWindow``: sends each step's real input, then reads
@@ -18,10 +18,10 @@ import SwiftUI
 
     private let app: App
     private let stage: ReplayWindow
-    /// The dialog's name while it is open.
+    /// The dialog's or the sheet's name while it is open.
     private let dialog: String?
 
-    private init(spec: String, start: String) throws {
+    private init(spec: String, start: String, open: Bool) throws {
         let app = App()
         let page: any View
         var dialog: String?
@@ -113,6 +113,21 @@ import SwiftUI
                         EmptyView()
                     }
             }
+        case ("sheet", "scrolling-cookbooks"):
+            dialog = "Choose a cookbook"
+            app.open = open
+            page = Bound(app: app) { app in
+                @Bindable var app = app
+                Page { OuroButton("Open cookbook") { app.open = true } }
+                    .ouroSheet(isPresented: $app.open, title: "Choose a cookbook", onClose: { app.fires.append(.init(event: "close", reason: $0.rawValue)) }) {
+                        VStack(spacing: 0) {
+                            ForEach(Self.cookbooks, id: \.self) { name in
+                                Button { app.open = false } label: { Text(name).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle()) }
+                                    .buttonStyle(.plain)
+                            }
+                        }
+                    }
+            }
         default: throw ReplayError("no page for \(spec)'s case \(start)")
         }
         self.app = app
@@ -120,6 +135,15 @@ import SwiftUI
         let size = CGSize(width: 640, height: 560)
         stage = ReplayWindow(AnyView(page).padding(20).frame(width: size.width, height: size.height).ouroTheme(.pearl), size: size)
         OuroAnnounce.heard = { app.announced.append($0) }
+    }
+
+    private static let cookbooks = ["Apple", "Apricot", "Berry", "Bread", "Cake", "Citrus", "Dinner", "Lunch", "Pasta", "Salad", "Soup", "Supper"]
+
+    /// Closes what is open first: a sheet is a window of its own, which would outlive the page.
+    private func close() async {
+        app.open = false
+        for _ in 0..<60 where stage.window.attachedSheet != nil { try? await Task.sleep(for: .milliseconds(50)) }
+        await stage.close()
     }
 
     /// Reads the app's state where the page is drawn, so the page follows it.
@@ -147,11 +171,11 @@ import SwiftUI
     static func problems(spec: String, _ replayed: BehaviourReplay.Case) async -> [String] {
         do {
             try await ReplayWindow.runEvents()
-            let stage = try ReplayStage(spec: spec, start: replayed.start.case)
+            let stage = try ReplayStage(spec: spec, start: replayed.start.case, open: replayed.start.state?["open"] != .bool(false))
             let result: Result<[String], any Error>
             do { result = .success(try await stage.replay(replayed)) } catch { result = .failure(error) }
             OuroAnnounce.heard = nil
-            await stage.stage.close()
+            await stage.close()
             return try result.get()
         } catch {
             return ["it couldn't be replayed: \(error)"]
@@ -185,7 +209,7 @@ import SwiftUI
     static func choosesAtOnce(after wait: Duration) async -> [String] {
         do {
             try await ReplayWindow.runEvents()
-            let stage = try ReplayStage(spec: "select", start: "first-closed")
+            let stage = try ReplayStage(spec: "select", start: "first-closed", open: false)
             var problems: [String] = []
             do {
                 try await stage.start(.init(case: "first-closed", focus: .node("button", "Course")))
@@ -207,6 +231,7 @@ import SwiftUI
 
     private func start(_ start: BehaviourReplay.Case.Start) async throws {
         try await until("the page never showed a control") { !controls.isEmpty }
+        if app.open { try await until("\(dialog ?? "it") never opened") { observe().state["open"] == .bool(true) } }
         if let focus = start.focus {
             guard ReplayWindow.keyboardNavigation else { throw ReplayError("keyboard navigation is off, so no button takes focus") }
             // By a real Tab, always at least one: SwiftUI drops the first key after focus that code alone moved.
@@ -233,8 +258,8 @@ import SwiftUI
     private func send(_ input: BehaviourReplay.Input) async throws {
         if let key = input.key { return try stage.key(key) }
         if input.dismiss == true {
-            guard let panel = stage.nodes.first(where: { $0.role == "AXGroup" && $0.name == dialog }) else { throw ReplayError("no dialog to dismiss") }
-            guard panel.all().contains(where: { $0.perform("accessibilityPerformCancel") }) else { throw ReplayError("nothing in the dialog takes the dismiss") }
+            guard let panel = stage.nodes.first(where: { $0.role == "AXGroup" && $0.name == dialog }) else { throw ReplayError("nothing open to dismiss") }
+            guard panel.all().contains(where: { $0.perform("accessibilityPerformCancel") }) else { throw ReplayError("nothing in it takes the dismiss") }
             return
         }
         switch input.press {
@@ -315,11 +340,12 @@ import SwiftUI
 
     private func focus() -> BehaviourReplay.Target? {
         if let menu = stage.menu { return menu.highlightedItem.map { .slot("options", $0.title) } }
-        guard !(stage.window.firstResponder is OuroFocusEdges.Edge), let frame = stage.focused else { return nil }
+        guard !(stage.front.firstResponder is OuroFocusEdges.Edge), let frame = stage.focused else { return nil }
         let center = CGPoint(x: frame.midX, y: frame.midY)
         // A text field's focus is inside its box, so the control is the smallest one around it.
         guard let on = controls.filter({ $0.node.frame.contains(center) && $0.node.frame.insetBy(dx: -4, dy: -4).contains(frame) })
             .min(by: { $0.node.frame.width * $0.node.frame.height < $1.node.frame.width * $1.node.frame.height }) else { return nil }
+        if app.open, dialog == "Choose a cookbook", on.target == .node("button", "Apple") { return .slot("content") }
         guard app.open, dialog == "Edit recipe" else { return on.target }
         if on.target == .node("textbox", "Name") { return .slot("content") }
         if on.target == .node("button", "Save") { return .slot("footer") }

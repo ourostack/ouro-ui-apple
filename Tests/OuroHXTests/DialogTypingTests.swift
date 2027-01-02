@@ -67,6 +67,121 @@ extension ReplayKitTests {
         await stage.close()
     }
 
+    /// #820: Escape over a dialog in a sheet closes the dialog, and the sheet's app hears Escape only when the sheet goes.
+    @Test(.enabled(if: ReplayWindow.keyboardNavigation)) func aSheetHearsOnlyTheEscapeThatClosesIt() async throws {
+        try await ReplayWindow.runEvents()
+        let app = SheetPage.App()
+        let stage = ReplayWindow(SheetPage(app: app), size: CGSize(width: 700, height: 600))
+        do {
+            try await settle()
+            app.sheet = true
+            try await wait("focus in the sheet") { stage.focused != nil }
+            try await settle()
+            let before = stage.focused
+            app.dialog = true
+            try await wait("focus in the dialog") { stage.focused != nil && stage.focused != before }
+            try await settle()
+            try await escape(stage) { !app.dialog || !app.sheet }
+            #expect(!app.dialog)
+            #expect(app.sheet)
+            #expect(app.heard.isEmpty)
+            if app.sheet, !app.dialog {
+                try await escape(stage) { !app.sheet }
+                try await wait("the app to hear of it") { !app.heard.isEmpty }
+                #expect(app.heard == [.escape])
+            }
+        } catch {
+            await stage.close()
+            throw error
+        }
+        await stage.close()
+    }
+
+    /// An app busy for longer than a moment gets to Escape late, and it is still Escape that closed the sheet.
+    @Test(.enabled(if: ReplayWindow.keyboardNavigation)) func aSheetHearsAnEscapeTheAppGetsToLate() async throws {
+        try await openSheet { app, stage in
+            for _ in 0..<2 where app.sheet {
+                ReplayWindow.act {
+                    try? stage.key("Escape")
+                    Thread.sleep(forTimeInterval: 0.8)
+                }
+                try await Task.sleep(for: .milliseconds(1500))
+            }
+            #expect(!app.sheet)
+            try await wait("the app to hear of it") { !app.heard.isEmpty }
+            #expect(app.heard == [.escape])
+        }
+    }
+
+    /// Escape closes the dialog, whose app then closes the sheet itself: nobody closed the sheet, so its app hears nothing.
+    @Test(.enabled(if: ReplayWindow.keyboardNavigation)) func aSheetItsAppClosesAfterAnEscapeSaysNothing() async throws {
+        try await openSheet(dialog: true) { app, stage in
+            app.dialogClosesSheet = true
+            try await escape(stage) { !app.dialog }
+            try await wait("the sheet to go") { !app.sheet && app.gone > 0 }
+            #expect(app.heard.isEmpty)
+            #expect(app.gone == 1)
+        }
+    }
+
+    /// The one `dismiss()` an app hears, as `onClose`'s documentation says: from its own handler for Escape.
+    @Test(.enabled(if: ReplayWindow.keyboardNavigation), arguments: [true, false]) func anAppsOwnEscapeHandlerIsHeardOnlyIfItDismisses(_ dismisses: Bool) async throws {
+        try await openSheet { app, stage in
+            var ran = 0
+            stage.appTakesKey = { event in
+                guard event.keyCode == 53 else { return false }
+                ran += 1
+                if dismisses { app.dismiss() } else { app.sheet = false }
+                return true
+            }
+            try stage.key("Escape")
+            try await wait("the sheet to go") { !app.sheet && app.gone > 0 }
+            #expect(ran == 1, "the app's own handler never got the key")
+            #expect(app.heard == (dismisses ? [.escape] : []))
+            #expect(app.gone == 1)
+        }
+    }
+
+    /// An assistive press on Close, straight after the Escape that closed the dialog over the sheet.
+    @Test(.enabled(if: ReplayWindow.keyboardNavigation)) func closeIsCloseStraightAfterAnEscape() async throws {
+        try await openSheet(dialog: true) { app, stage in
+            for _ in 0..<2 where app.dialog {
+                try stage.key("Escape")
+                for _ in 0..<70 where app.dialog { try await Task.sleep(for: .milliseconds(10)) }
+            }
+            #expect(!app.dialog && app.sheet)
+            let close = try stage.nodes.first { $0.role == "AXButton" && $0.name == "Close" }.orThrow("the sheet has no Close")
+            #expect(close.perform("accessibilityPerformPress"))
+            try await wait("the app to hear of it") { !app.heard.isEmpty }
+            try await settle()
+            #expect(app.heard == [.closeButton])
+            #expect(app.gone == 1)
+        }
+    }
+
+    private func openSheet(dialog: Bool = false, _ body: (SheetPage.App, ReplayWindow) async throws -> Void) async throws {
+        try await ReplayWindow.runEvents()
+        let app = SheetPage.App()
+        let stage = ReplayWindow(SheetPage(app: app), size: CGSize(width: 700, height: 600))
+        do {
+            try await settle()
+            app.sheet = true
+            try await wait("focus in the sheet") { stage.focused != nil }
+            try await settle()
+            if dialog {
+                let before = stage.focused
+                app.dialog = true
+                try await wait("focus in the dialog") { stage.focused != nil && stage.focused != before }
+                try await settle()
+            }
+            try await body(app, stage)
+        } catch {
+            await stage.close()
+            throw error
+        }
+        await stage.close()
+    }
+
     private func typing(in field: Field, _ body: (TypingStage) async throws -> Void) async throws {
         try await ReplayWindow.runEvents()
         let app = TypingPage.App()
@@ -209,6 +324,38 @@ private struct NestedPage: View {
             case .confirm: content.ouroConfirmDialog("Delete it?", isPresented: $app.inner, confirmLabel: "Delete") {}
             case nil: content
             }
+        }
+    }
+}
+
+private struct SheetPage: View {
+    @MainActor @Observable final class App {
+        var sheet = false
+        var dialog = false
+        var name = "Lemon orzo"
+        var heard: [OuroSheetCloseReason] = []
+        var gone = 0
+        var dialogClosesSheet = false
+        var dismiss: () -> Void = {}
+    }
+    @Bindable var app: App
+
+    var body: some View {
+        Color.clear
+            .ouroSheet(isPresented: $app.sheet, title: "Edit recipe", onDismiss: { app.gone += 1 }, onClose: { app.heard.append($0) }) { Form(app: app) }
+    }
+
+    private struct Form: View {
+        @Bindable var app: App
+        @Environment(\.dismiss) private var dismiss
+        var body: some View {
+            OuroTextField("Name", text: $app.name)
+                .onAppear { app.dismiss = { dismiss() } }
+                .ouroDialog("Delete it?", isPresented: $app.dialog, onClose: { _ in if app.dialogClosesSheet { dismiss() } }) {
+                    Text("It can't come back.")
+                } actions: {
+                    OuroButton("Keep") { app.dialog = false }
+                }
         }
     }
 }

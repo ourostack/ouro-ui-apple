@@ -221,6 +221,83 @@ import Testing
         #expect(first.takeDismissal())
     }
 
+    /// Closed by the person in the old layout as the new one takes the sheet over: the new one, which reports it, says how.
+    /// Opened again, it has forgotten.
+    @Test func theLayoutThatReportsASheetSaysHowItClosed() {
+        let (kept, tabs, page) = (OuroKeptStates(), OuroBookSheetItem(), OuroBookSheetItem())
+        tabs.opens(after: kept.hold("sheet", tabs))
+        kept.places.swap()
+        page.arrives(in: kept.places)
+        page.opens(after: kept.hold("sheet", page))
+        tabs.reason = .closeButton
+        page.closes()
+        #expect(page.takeDismissal() && page.takeReason() == .closeButton)
+        #expect(!tabs.takeDismissal() && tabs.takeReason() == nil)
+
+        page.reason = .escape
+        page.opens(after: nil)
+        #expect(page.takeReason() == nil)
+    }
+
+    /// The same once the new layout has taken the report over and has its sheet up: it is the one that tells the app, so it
+    /// has to know. An app's own close has no reason to pass on.
+    @Test(arguments: [OuroSheetCloseReason.drag, .outsidePress, .escape, .closeButton, nil])
+    func aSheetClosedInTheLayoutThatIsLeavingSaysHow(_ reason: OuroSheetCloseReason?) async {
+        let (kept, tabs, page) = (OuroKeptStates(), OuroBookSheetItem(), OuroBookSheetItem())
+        var heard: [OuroSheetCloseReason?] = []
+        page.close = { heard.append($0) }
+        tabs.opens(after: kept.hold("sheet", tabs))
+        kept.places.swap()
+        page.arrives(in: kept.places)
+        page.opens(after: kept.hold("sheet", page))
+        await nextTurn()
+        tabs.reason = reason
+        tabs.closesNext()
+        #expect(heard == (reason.map { [$0] } ?? []))
+    }
+
+    /// Both layouts are on screen, as while one fades into the other, each with the sheet on a book's page.
+    struct TwoLayouts: View {
+        @MainActor @Observable final class App { var open = false; var second = false; var said: [String] = [] }
+        @Bindable var app: App
+        let host: OuroBookSheetHost
+
+        var body: some View {
+            HStack {
+                page
+                if app.second { page }
+            }
+            .ouroKeepsState(layout: app.second)
+            .environment(\.ouroBookSheetHost, host)
+            .environment(\.ouroFoldPosture, .book(OuroFoldSplit(first: CGRect(x: 0, y: 0, width: 90, height: 200), fold: CGRect(x: 90, y: 0, width: 20, height: 200),
+                                                              second: CGRect(x: 110, y: 0, width: 90, height: 200), source: .hardware)))
+        }
+
+        private var page: some View {
+            Text("Page").ouroSheet(isPresented: $app.open, title: "Note", onDismiss: { app.said.append("gone") }, onClose: { app.said.append($0.rawValue) }) { Text("Note") }
+        }
+    }
+
+    @Test(arguments: [OuroSheetCloseReason.closeButton, .outsidePress, nil])
+    func theAppHearsHowASheetClosedInTheLayoutThatIsLeaving(_ reason: OuroSheetCloseReason?) async throws {
+        let (app, host) = (TwoLayouts.App(), OuroBookSheetHost())
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 200, height: 200), styleMask: [], backing: .buffered, defer: false)
+        window.contentView = NSHostingView(rootView: TwoLayouts(app: app, host: host))
+        try await settle(window, tries: 5)
+        app.open = true
+        try await settle(window) { host.items.count == 1 }
+        let old = try #require(host.items.first)
+        app.second = true
+        try await settle(window) { host.items.count == 2 }
+        try await settle(window, tries: 5)
+        #expect(host.items.count == 2)
+        old.close(reason)
+        try await settle(window) { !app.said.isEmpty }
+        try await settle(window, tries: 10)
+        #expect(app.said == (reason.map { [$0.rawValue] } ?? []) + ["gone"])
+        #expect(!app.open && host.items.isEmpty)
+    }
+
     /// A row's sheet opened while the row beside it still has its own open is another sheet: each is reported (#741).
     @Test func rowsWithTheirSheetsOpenTogetherEachReport() async {
         let (kept, first, second) = (OuroKeptStates(), OuroBookSheetItem(), OuroBookSheetItem())

@@ -57,7 +57,12 @@ targets:
   OuroHXGalleryUITests:
     type: bundle.ui-testing
     platform: iOS
-    sources: [UITests, Shared]
+    # Core's sheet spec and its comparison, for the drag case only an iPhone can do (SheetReplayTests).
+    sources:
+      - UITests
+      - Shared
+      - ../../Tests/OuroHXTests/BehaviourReplay.swift
+      - ../../Tests/OuroHXTests/Specs/sheet.spec.json
     dependencies:
       - target: OuroHXGallery
       - package: OuroUIApple

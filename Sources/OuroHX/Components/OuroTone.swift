@@ -111,9 +111,9 @@ public enum OuroAppearance: Equatable, Sendable {
     }
 }
 
-enum OuroAnnounce {
+@_spi(OuroReplay) public enum OuroAnnounce {
     /// Hears each announcement too, in a test that replays core's behaviour cases.
-    @MainActor static var heard: ((String) -> Void)?
+    @MainActor public static var heard: ((String) -> Void)?
 
     /// Speaks `text` through VoiceOver with the priority, without moving focus (WCAG 4.1.3). `queued` waits for what is being
     /// said to end, instead of cutting it off.

@@ -52,7 +52,7 @@ Meerkat mode: look around first. Before you design or build something new (a com
 - A spec's `behaviour` cases run on the kit's own components in a Mac window with real keys, clicks and assistive presses
   (`Tests/OuroHXTests/ReplayStage.swift`), and CI prints one line per case for core's cross-kit grid. A new case needs its
   page there. Run them with `OURO_REPLAY=1 swift test --filter ReplayKitTests`, in CI only: they need keyboard navigation on,
-  and their menus show on screen. Decision: `docs/decisions/2026-12-27-mac-behaviour-replay.md`.
+  and their menus show on screen. A case with a drag needs a finger, so the gallery's iPhone does it (`UITests/SheetReplayTests.swift`). Decisions: `docs/decisions/2026-12-27-mac-behaviour-replay.md`, `docs/decisions/2026-12-29-sheet-behaviour-replay.md`.
 - A component checks every name it speaks for a control, a picture or an option where it is built, with `OuroAccessibleName.check(_:visible:as:)` (core's `name.well-formed`), so a debug build stops on a bad one. A control that can show no words takes its name as a required parameter, never an optional one (`OuroButton(name:…)`). A new component does the same, and `Tests/OuroHXTests/ComponentNameTests.swift` builds it with a bad name. Decision: `docs/decisions/2026-12-14-accessible-names.md`.
 - A theme, the colour scheme and Increase Contrast change only how a component looks: never pick a view, its words,
   role, states, actions or focus order by them (core's `theme.same-tree`). The gallery's

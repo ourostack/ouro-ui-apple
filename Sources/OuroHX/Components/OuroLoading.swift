@@ -346,15 +346,36 @@ public struct OuroProgress: View {
             }
             .frame(height: OuroLoadingMetrics.barHeight)
         }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(label))
-        .accessibilityValue(Text(text))
-        .accessibilityAddTraits(.updatesFrequently)
+        .modifier(OuroProgressSpoken(label: label, value: text, fraction: fraction))
         .task(id: fraction == nil && !reduceMotion) {
             guard fraction == nil, !reduceMotion else { return }
             phase = 0
             withAnimation(.linear(duration: 1.4).repeatForever(autoreverses: false)) { phase = 1 }
         }
+    }
+}
+
+private struct OuroProgressSpoken: ViewModifier {
+    let label: String
+    let value: String
+    let fraction: Double?
+
+    func body(content: Content) -> some View {
+        #if os(macOS)
+        content.accessibilityRepresentation {
+            ProgressView(value: fraction)
+                .progressViewStyle(.linear)
+                .accessibilityLabel(Text(label))
+                .accessibilityValue(Text(value))
+                .accessibilityAddTraits(.updatesFrequently)
+        }
+        #else
+        content
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text(label))
+            .accessibilityValue(Text(value))
+            .accessibilityAddTraits(.updatesFrequently)
+        #endif
     }
 }
 

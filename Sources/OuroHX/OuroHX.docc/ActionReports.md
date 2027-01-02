@@ -28,13 +28,27 @@ Each report has web's shape:
 
 ### Say it worked only when you know it did
 
-A press or a closed screen isn't enough. `reportAction` says `worked` when your function returns, unless it returns `false`, a `Result` that failed or a web response outside 200 to 299. If its answer can mean no in another way, say which:
+A press or a closed screen isn't enough. `reportAction` says `worked` when your function returns, unless it returns `false`, a `Result` that failed, a web response outside 200 to 299 or an Ouro Action's outcome that says otherwise. If its answer can mean no in another way, say which:
 
 ```swift
 try await OuroReports.reportAction("recipe-save", worked: { $0.saved }) { try await api.save(recipe) }
 ```
 
 Something saved on the phone to send later hasn't reached anybody yet. Decide whether your action's name means saved or sent, and report that one.
+
+### When your function returns an Ouro Action's outcome
+
+An `OuroAX.Outcome` says what became of the action, so its `state` decides:
+
+| State | Reported as |
+| --- | --- |
+| `done` | `worked` |
+| `failed`, `refused`, `uncertain` | `failed` |
+| `queued`, `planned`, `needsHuman` | Nothing, because there is no result yet |
+
+`failed` means "not known to have worked". Don't use it to decide whether to try again: read the outcome, because an uncertain action may have happened.
+
+To report a queued action, or an uncertain one you can settle, start it in the press and finish it once you know, as below. Your own `worked` still decides when you pass it.
 
 ### When the result arrives somewhere else
 

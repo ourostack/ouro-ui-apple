@@ -57,7 +57,7 @@ public struct OuroScreenCatalogError: Error, Sendable, Equatable, CustomStringCo
 }
 
 /// Preview: what an app's own screen may hold. That is Ouro HX's components that only show things, Ouro's screen parts
-/// (`Screen.Button` and `Screen.Item`) and the app's own parts, named `App.` and then a capital letter.
+/// (`Screen.Button`, `Screen.Item` and `Screen.Centered`) and the app's own parts, named `App.` and then a capital letter.
 ///
 /// It isn't an ``A2UICatalog``, so nothing that takes an agent's catalog takes it: a card could otherwise pretend to be
 /// the app. Core's `screenCatalog`.
@@ -117,6 +117,10 @@ public struct OuroScreenCatalog: Sendable, Equatable {
             A2UIProp(name: "actions", description: "The ids of the children that go after the words, in order.", required: false, kind: .strings),
             A2UIProp(name: "children", description: "Its media, its actions and its content. The content goes under the words, in this order; where the others are in the list changes nothing.", required: false, kind: .children),
         ]), events: [("press", [])], namedBy: "title", slots: ["media", "actions"], showsOnly: ["media"])),
+        ("Screen.Centered", OuroScreenPart(A2UIComponentSpec(description: "Part of a page with everything in the middle, such as the picture, the title and the words that open a welcome page. It fills the width. What isn't in it, such as the cards under it, stays as it is.", props: [
+            A2UIProp(name: "gap", description: "Space between its children, as in a Stack.", required: false, kind: .enumeration(values: ["none", "small", "medium", "large"], default: "medium")),
+            A2UIProp(name: "children", description: "What it holds, from the top down, as in a vertical Stack, except that each child that keeps its own width is in the middle, and so is every line of a Heading or a Text. Only its own children: what is inside one of them, such as the words in a Card or a vertical Stack, stays as it was.", required: true, kind: .children),
+        ]))),
     ]
 }
 

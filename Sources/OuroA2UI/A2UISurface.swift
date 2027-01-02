@@ -165,6 +165,8 @@ struct A2UINodeView: View {
 /// draws nothing.
 struct A2UIShownView<Kids: View>: View {
     let node: A2UINode
+    /// It is a screen's `Screen.Centered`'s own child. Never in a card.
+    var isCentered = false
     @ViewBuilder let kids: () -> Kids
     @Environment(\.ouroColors) private var colors
     @Environment(\.ouroTheme) private var theme
@@ -178,7 +180,7 @@ struct A2UIShownView<Kids: View>: View {
         case "Stack":
             let gap = A2UIMetrics.gap(node.text("gap"))
             if node.text("direction") == "horizontal" {
-                A2UIFlow(spacing: gap) { kids() }
+                A2UIFlow(spacing: gap, isCentered: isCentered) { kids() }
             } else {
                 VStack(alignment: .leading, spacing: gap) { kids() }.frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -187,12 +189,14 @@ struct A2UIShownView<Kids: View>: View {
                 .font(A2UIMetrics.headingFont(level: Int(node.props["level"]?.number ?? 2), in: theme))
                 .foregroundStyle(colors.foreground)
                 .fixedSize(horizontal: false, vertical: true)
+                .modifier(A2UICenteredWords(isCentered: isCentered))
                 .accessibilityAddTraits(.isHeader)
         case "Text":
             Text(node.text("text"))
                 .font(.body)
                 .foregroundStyle(node.text("tone") == "muted" ? colors.mutedForeground : colors.foreground)
                 .fixedSize(horizontal: false, vertical: true)
+                .modifier(A2UICenteredWords(isCentered: isCentered))
         case "Image":
             A2UIImageView(url: node.text("url"), description: node.text("description"), aspect: node.text("aspect"))
         case "Badge":
@@ -208,6 +212,8 @@ struct A2UIShownView<Kids: View>: View {
                     }
                 }
             }
+            // Its words start where they would in a Stack.
+            .frame(maxWidth: isCentered ? .infinity : nil, alignment: .leading)
         case "DescriptionList":
             let items = node.props["items"]?.array ?? []
             OuroDescriptionList(items.map { OuroDescriptionItem($0["term"]?.string ?? "", $0["detail"]?.string ?? "") })
@@ -219,6 +225,26 @@ struct A2UIShownView<Kids: View>: View {
             EmptyView()
         }
     }
+}
+
+/// A `Heading` or a `Text` of a `Screen.Centered`'s own: each of its lines is in the middle, and they stop where they would be
+/// too long to read.
+private struct A2UICenteredWords: ViewModifier {
+    let isCentered: Bool
+    @Environment(\.dynamicTypeSize) private var textSize
+
+    func body(content: Content) -> some View {
+        if isCentered {
+            content.multilineTextAlignment(.center).frame(maxWidth: textSize.isAccessibilitySize ? nil : A2UICenteredMetrics.maximumTextWidth)
+        } else {
+            content
+        }
+    }
+}
+
+/// `centered.spec.json`'s numbers.
+enum A2UICenteredMetrics {
+    static let maximumTextWidth: CGFloat = 560
 }
 
 struct A2UILabel: ViewModifier {
@@ -504,6 +530,8 @@ public struct A2UIConfirmFields: View {
 /// A row that wraps, for a horizontal `Stack`.
 struct A2UIFlow: Layout {
     var spacing: CGFloat
+    /// Each row is in the middle, rather than at the start.
+    var isCentered = false
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let rows = arrange(width: proposal.width ?? .infinity, subviews)
@@ -513,7 +541,7 @@ struct A2UIFlow: Layout {
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         var y = bounds.minY
         for row in arrange(width: bounds.width, subviews) {
-            var x = bounds.minX
+            var x = bounds.minX + (isCentered ? (bounds.width - row.width) / 2 : 0)
             for i in row.items {
                 let s = Self.size(subviews[i], within: bounds.width)
                 subviews[i].place(at: CGPoint(x: x, y: y + (row.height - s.height) / 2), proposal: ProposedViewSize(s))

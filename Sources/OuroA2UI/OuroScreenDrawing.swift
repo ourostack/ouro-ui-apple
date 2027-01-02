@@ -109,6 +109,8 @@ public struct OuroScreenChildren: View {
     let pen: OuroScreenPen
     let focus: FocusState<[UInt8]?>.Binding
     let spoken: AccessibilityFocusState<[UInt8]?>.Binding
+    /// They are a `Screen.Centered`'s own children.
+    var areCentered = false
 
     private struct Child: Identifiable {
         let node: ComposedNode
@@ -116,7 +118,7 @@ public struct OuroScreenChildren: View {
     }
 
     public var body: some View {
-        ForEach(nodes.map(Child.init)) { OuroScreenNodeView(node: $0.node, pen: pen, focus: focus, spoken: spoken) }
+        ForEach(nodes.map(Child.init)) { OuroScreenNodeView(node: $0.node, pen: pen, focus: focus, spoken: spoken, isCentered: areCentered) }
     }
 }
 
@@ -125,6 +127,8 @@ struct OuroScreenNodeView: View {
     let pen: OuroScreenPen
     let focus: FocusState<[UInt8]?>.Binding
     let spoken: AccessibilityFocusState<[UInt8]?>.Binding
+    /// It is a `Screen.Centered`'s own child. Passed from parent to child and not down the environment, which would reach into a card.
+    var isCentered = false
     @Environment(\.ouroLetsTapsThrough) private var letsTapsThrough
 
     var body: some View {
@@ -140,7 +144,7 @@ struct OuroScreenNodeView: View {
     }
 
     private var shown: some View {
-        let children = OuroScreenChildren(nodes: node.children, pen: pen, focus: focus, spoken: spoken)
+        let children = OuroScreenChildren(nodes: node.children, pen: pen, focus: focus, spoken: spoken, areCentered: node.component == "Screen.Centered")
         return Group {
             if node.component == "Screen.Button" {
                 OuroScreenButton(node: node, send: pen.send)
@@ -150,14 +154,22 @@ struct OuroScreenNodeView: View {
                 // Only the app knows what its part does with a tap, so a card or a badge in it keeps one.
                 part.draw(OuroScreenPartContent(node: node, children: children, send: pen.send))
                     .environment(\.ouroLetsTapsThrough, false)
+            } else if node.component == "Screen.Centered" {
+                // With nothing in it there is no view, so what it's in leaves no gap for it.
+                if !node.isEmptyCentered {
+                    VStack(alignment: .center, spacing: A2UIMetrics.gap(node.text("gap"))) { children }.frame(maxWidth: .infinity)
+                }
             } else {
-                A2UIShownView(node: node) { children }
+                A2UIShownView(node: node, isCentered: isCentered) { children }
             }
         }
     }
 }
 
 extension A2UINode {
+    /// A `Screen.Centered` that holds nothing, or only others that don't.
+    fileprivate var isEmptyCentered: Bool { component == "Screen.Centered" && children.allSatisfy(\.isEmptyCentered) }
+
     /// Whether it, or something in it, may be there to be pressed. Only the app knows what a part of its own does.
     fileprivate var canTakeTaps: Bool {
         switch component {

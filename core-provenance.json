@@ -165,6 +165,11 @@
         "from": "standard/hx/components/checkbox.spec.json",
         "sha256": "43c9b5ee4a4abf4bfe463c31a8da7c852537e00ea43b03ad40c450f6bbc72fd8"
       },
+      "Tests/OuroHXTests/Specs/centered.spec.json": {
+        "from": "standard/hx/components/centered.spec.json",
+        "coreTag": "v1.18.43",
+        "sha256": "51c919d573e9c70e3b4ab420c030ff7ceb06e3f566c9ae6a65f52ac79010bbc2"
+      },
       "Tests/OuroHXTests/Specs/description-list.spec.json": {
         "from": "standard/hx/components/description-list.spec.json",
         "sha256": "c6a752f12870ea99c0a46073cdcf00ba28a7032f70a3ad3dfa86bb48ead29c34"
@@ -247,7 +252,8 @@
       },
       "Tests/OuroA2UITests/Screen/screens.cases.json": {
         "from": "standard/hx/composed/screens/screens.cases.json",
-        "sha256": "b21e10dc2ea509fa7904ea5f9ce7759065093ead12055f706ae5f13837994525"
+        "coreTag": "v1.18.43",
+        "sha256": "e3e459ed52dcd1fbb75a2f29af68550c11d770d7dcd939ddcfd3c83f16b9a385"
       },
       "Tests/OuroHXTests/Specs/dialog.spec.json": {
         "from": "standard/hx/components/dialog.spec.json",

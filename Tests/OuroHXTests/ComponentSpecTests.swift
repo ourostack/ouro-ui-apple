@@ -1,3 +1,4 @@
+@testable import OuroA2UI
 @testable import OuroHX
 import Foundation
 import SwiftUI
@@ -39,6 +40,7 @@ import Testing
             "paddingSm": OuroCardMetrics.padding(size: .sm, variant: .outline),
             "gapMd": OuroCardMetrics.spacing(size: .md), "gapSm": OuroCardMetrics.spacing(size: .sm),
         ],
+        "centered": ["maximumTextWidth": A2UICenteredMetrics.maximumTextWidth],
         "checkbox": [
             "boxTouch": OuroChoiceMetrics.boxSide(.touch), "boxPointer": OuroChoiceMetrics.boxSide(.pointer),
             "rowMinHeightTouch": OuroChoiceMetrics.rowMinHeight(.touch), "gap": OuroChoiceMetrics.boxGap,

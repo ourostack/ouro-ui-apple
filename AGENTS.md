@@ -90,6 +90,7 @@ A factual sentence is a claim on every surface: Markdown, DocC, code comments, a
 - A Mac test run that ends before its tests do exits 0, so CI runs them with `scripts/swift-test.sh`, which fails it (#865). A new test target that opens a window depends on `OuroTestLoop`, which keeps the run going.
 - A Mac test that reads a window as VoiceOver does starts with `AssistiveReading.begin()` and `defer { AssistiveReading.end() }` (`OuroTestReading`),
   and never sets `AXEnhancedUserInterface` itself: it's one setting for the whole app, so switching it off leaves another test's page empty when that test hasn't read it yet (#1064).
+- A test that registers a `URLProtocol` or begins a `ReinsNetworkGuard` does it inside `WebTurn.hold { }` (`OuroTestWeb`). Both are for the whole process, and Xcode 26 runs every test target in one, so `.serialized` can't keep another suite's out (#1073).
 - Before you push: `swift build --build-tests`, `swift test`, and `sh scripts/docc.sh`. Keep DerivedData inside `.build/` (`-derivedDataPath .build/...`).
 - Never switch `xcode-select` on a shared Mac; use `DEVELOPER_DIR=... <command>`. `scripts/select-xcode.sh` is for CI only.
 - Every change goes through a pull request, merged when CI is green. Releases go out by themselves from the newest commit on `main`

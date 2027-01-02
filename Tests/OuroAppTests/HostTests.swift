@@ -286,32 +286,39 @@ import Testing
         await host.close()
     }
 
-    /// Where a foldable can be, the view may appear before it knows the hinge.
-    @Test(arguments: [true, false]) @MainActor func aViewStartsOnceItKnowsTheHinge(saysHinge: Bool) async throws {
-        let place = try TestPlace(), told = Mutex<[OuroAppMessage.Content]>([])
-        let host = OuroAppHost(store: place.store, rules: AnyScreen()) { message in
-            told.withLock { $0.append(message.content) }
-            return OuroAppReply(tree: TestBrain.screen("here"))
+    /// A view hears its hinge only some time after it appears.
+    @Test(arguments: [true, false]) func aFoldablesStartWaitsForItsHinge(saysHinge: Bool) async throws {
+        let host = TestHost(try TestPlace(), pace: OuroAppEngine.Pace(hinge: saysHinge ? .seconds(60) : .milliseconds(300)), awaitsHinge: true)
+        host.open()
+        if saysHinge {
+            try await Task.sleep(for: .milliseconds(200))
+            #expect(host.messages.isEmpty)
+            host.engine.hingeIs(shut: true)
+            // Its view is on its way to the other screen.
+            host.engine.hingeIs(shut: nil)
         }
-        host.awaitsHinge = true
-        host.appeared()
-        if saysHinge { host.hingeIs(.closed) }
-        // Its view is on its way to the other screen.
-        host.hingeIs(.none)
-        try await until("the start") { !told.withLock(\.isEmpty) }
-        guard case .start(let start) = told.withLock(\.first) else { return #expect(Bool(false), "it didn't start first") }
+        try await until("the first screen") { host.words == "none" }
+        guard case .start(let start) = host.messages.first?.content else { return #expect(Bool(false), "it didn't start first") }
         #expect(start.device.foldedShut == saysHinge)
         await host.close()
-        #expect(!told.withLock { $0.contains { if case .device(.foldedShut) = $0 { true } else { false } } })
+        #expect(!host.messages.contains { if case .device = $0.content { true } else { false } }, "the start had said it")
     }
 
-    @Test @MainActor func aViewThatNeverHearsOfAHingeStartsAnyway() async throws {
+    /// The person can leave, or the app can end, before the hinge is heard.
+    @Test(arguments: [true, false]) func whatComesWhileAFoldableWaitsForItsHingeIsKept(goesToBack: Bool) async throws {
         let place = try TestPlace()
-        let host = OuroAppHost(store: place.store, rules: AnyScreen()) { _ in OuroAppReply(tree: TestBrain.screen("here")) }
-        host.awaitsHinge = true
-        host.appeared()
-        try await until("the screen") { host.tree != nil }
+        let host = TestHost(place, pace: OuroAppEngine.Pace(hinge: .seconds(60)), awaitsHinge: true)
+        host.open(link: "app://note")
+        host.engine.push(["tapped": true])
+        #expect(try OuroAppInbox(place.store).all().map(\.value) == [["link": "app://note"], ["push": ["tapped": true]]])
+        #expect(host.messages.isEmpty)
+        if goesToBack {
+            host.engine.goToBack()
+            try await until("the push") { host.messages.contains { $0.content == .device(.push(["tapped": true])) } }
+            #expect(host.messages.dropFirst().first?.content == .device(.link("app://note")))
+        }
         await host.close()
+        guard case .start = host.messages.first?.content else { return #expect(Bool(false), "it didn't start first") }
     }
 
     @Test func closingWaitsForAJobThatIsStillRunning() async throws {
@@ -428,7 +435,8 @@ final class TestHost: Sendable {
     private let box = Box()
 
     init(_ place: TestPlace, hang: DispatchSemaphore? = nil, hangAtPush: DispatchSemaphore? = nil,
-         calendar: (@Sendable (Int64) -> (zone: OuroAppTimeZone, firstDayOfWeek: Int))? = nil, pace: OuroAppEngine.Pace = OuroAppEngine.Pace()) {
+         calendar: (@Sendable (Int64) -> (zone: OuroAppTimeZone, firstDayOfWeek: Int))? = nil, pace: OuroAppEngine.Pace = OuroAppEngine.Pace(),
+         awaitsHinge: Bool = false) {
         let box = box
         var jobs = OuroAppJobs()
         jobs.kind("App.Slow") { _ in
@@ -450,7 +458,7 @@ final class TestHost: Sendable {
         engine = OuroAppEngine(store: place.store, jobs: jobs, rules: AnyScreen(),
                                device: OuroAppMessage.Device(timeZone: OuroAppTimeZone(name: "Europe/Oslo", from: 0, until: 1, offsetSeconds: 3600, transitions: []), firstDayOfWeek: 1,
                                                              language: "nb-NO", isOnline: true, textSize: 1, reducedMotion: false),
-                               calendar: calendar, pace: pace,
+                               calendar: calendar, pace: pace, awaitsHinge: awaitsHinge,
                                show: { shown in box.seen.withLock { $0.shown.append(shown) } },
                                report: { words in box.seen.withLock { $0.reports.append(words) } }) { message in
             box.seen.withLock { $0.messages.append(message) }

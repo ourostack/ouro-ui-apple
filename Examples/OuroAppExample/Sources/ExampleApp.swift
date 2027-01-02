@@ -11,6 +11,8 @@ struct ExampleApp: App {
         WindowGroup {
             switch ProcessInfo.processInfo.environment["EXAMPLE_PAGE"] {
             case "device": DevicePage(host: Self.host)
+            // As when a person taps a notification to open the app.
+            case "device-push": DevicePage(host: Self.host).onAppear { Self.host.push(["tapped": true]) }
             case "device-narrow": InNarrowWindow(host: Self.host)
             default:
                 OuroApp(Self.host) { screen in

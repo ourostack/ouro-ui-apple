@@ -26,6 +26,13 @@ import XCTest
         }
     }
 
+    func testAPushThatOpensItOnAShutDuoWaitsForTheHingeToo() throws {
+        try hinge.set(.closed)
+        app.launchEnvironment["EXAMPLE_PAGE"] = "device-push"
+        app.launch()
+        hears("start true, push")
+    }
+
     func testOpeningAndShuttingIsHeardWithoutAnotherStart() throws {
         try hinge.set(.open)
         app.launch()

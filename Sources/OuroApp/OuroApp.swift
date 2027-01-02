@@ -39,7 +39,7 @@ public struct OuroApp<Screen: View, Fallback: View>: View {
             }
             .ouroHinge(Binding { .none } set: { host.hingeIs($0) })
             .onAppear { host.appeared() }
-            .onOpenURL { link in host.onceHingeIsKnown { $0.open(link) } }
+            .onOpenURL { host.open($0) }
     }
 
     @ViewBuilder private var page: some View {

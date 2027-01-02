@@ -11,6 +11,7 @@ actor DeviceBrain {
         switch message.content {
         case .start(let start): told.append("start \(start.device.foldedShut)")
         case .device(.foldedShut(let shut)): told.append("change \(shut)")
+        case .device(.push): told.append("push")
         default: return OuroAppReply()
         }
         return OuroAppReply(tree: ComposedNode(id: "told", component: "App.Told", props: ["words": .string(told.joined(separator: ", "))], children: []))

@@ -42,9 +42,6 @@ public final class OuroAppHost {
     private let engine: OuroAppEngine
     private let watching: OuroAppWatching
     private var isOpen = false
-    /// Whether a view can still say how the hinge is. Until it has, a start would say that a shut foldable is open.
-    @ObservationIgnored var awaitsHinge = OuroHingeReading.isExpected
-    @ObservationIgnored private var waitingForHinge: [@MainActor (OuroAppHost) -> Void] = []
 
     /// - Parameters:
     ///   - rules: What may be on the screen. The parts that draw it answer for it.
@@ -54,7 +51,8 @@ public final class OuroAppHost {
                 report: @escaping @Sendable (String) -> Void = { _ in }, brain: @escaping @Sendable (OuroAppMessage) async -> OuroAppReply) {
         let relay = OuroAppRelay()
         let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "OuroApp", category: "OuroApp")
-        engine = OuroAppEngine(store: store, jobs: jobs, rules: rules, device: Self.deviceNow(), calendar: OuroAppWatching.calendar, show: { shown in
+        engine = OuroAppEngine(store: store, jobs: jobs, rules: rules, device: Self.deviceNow(), calendar: OuroAppWatching.calendar,
+                               awaitsHinge: OuroHingeReading.isExpected, show: { shown in
             // The main queue keeps their order.
             DispatchQueue.main.async { MainActor.assumeIsolated { relay.host?.take(shown) } }
         }, report: { words in
@@ -94,7 +92,8 @@ public final class OuroAppHost {
     /// ``OuroAppMessage/Content/errand(id:_:)``. For a push that must arrive, call ``OuroAppStore/leaveErrand(_:)`` instead: that one stays
     /// until the shared code says it's done.
     public func push(_ payload: OuroAppValue) {
-        open(inBackground: true)
+        // A push that a person taps opens the app in front, where a foldable's start waits for its hinge.
+        open(inBackground: !OuroHingeReading.isExpected || Self.isInBackground)
         engine.push(payload)
     }
 
@@ -109,14 +108,9 @@ public final class OuroAppHost {
     }
 
     func appeared() {
-        // In the back the system must be asked for time at once, and a shut foldable can be told of later.
-        guard !Self.isInBackground else { return open(inBackground: true) }
-        onceHingeIsKnown { host in
-            // The app may have left the front since.
-            guard !Self.isInBackground else { return host.open(inBackground: true) }
-            host.open()
-            host.engine.comeToFront()
-        }
+        let inBackground = Self.isInBackground
+        open(inBackground: inBackground)
+        if !inBackground { engine.comeToFront() }
     }
 
     // SwiftUI's scene phase says "background" in a window that isn't a SwiftUI scene's.
@@ -128,29 +122,7 @@ public final class OuroAppHost {
         #endif
     }
 
-    /// Does this when a view has said how the hinge is, and at once on a phone that doesn't fold. On an iPhone Duo simulator a view heard it
-    /// 0.25 to 0.55 s after it appeared (9 launches, #1039), so this waits 2 s at most.
-    func onceHingeIsKnown(_ work: @escaping @MainActor (OuroAppHost) -> Void) {
-        guard awaitsHinge, !isOpen else { return work(self) }
-        waitingForHinge.append(work)
-        guard waitingForHinge.count == 1 else { return }
-        DispatchQueue.main.asyncAfter(deadline: .now() + .seconds(2)) { [weak self] in
-            MainActor.assumeIsolated { self?.stopAwaitingHinge() }
-        }
-    }
-
-    func hingeIs(_ hinge: OuroHinge) {
-        // A view has no hinge as it moves from one screen to the other. That says nothing about the device.
-        if hinge != .none { engine.update { $0.foldedShut = hinge == .closed } }
-        stopAwaitingHinge()
-    }
-
-    private func stopAwaitingHinge() {
-        awaitsHinge = false
-        let waiting = waitingForHinge
-        waitingForHinge = []
-        waiting.forEach { $0(self) }
-    }
+    func hingeIs(_ hinge: OuroHinge) { engine.hingeIs(shut: hinge == .none ? nil : hinge == .closed) }
 
     func update(textSize: Double, reducedMotion: Bool) {
         engine.update {

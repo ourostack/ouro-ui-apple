@@ -80,7 +80,7 @@ import Testing
     /// Every start has bytes of its own, as the host's do.
     private func start() -> OuroAppMessage {
         OuroAppMessage(now: 0, .start(.init(capabilities: [], seed: Data((0..<32).map { _ in UInt8.random(in: 0...255) }), device: .init(
-            timeZone: "Europe/Oslo", language: "nb-NO", isOnline: true, textSize: 1, reducedMotion: false))))
+            timeZone: .init(name: "Europe/Oslo", from: 0, until: 1, offsetSeconds: 3600, transitions: []), firstDayOfWeek: 1, language: "nb-NO", isOnline: true, textSize: 1, reducedMotion: false))))
     }
 
     /// Starts the list, and answers its read with these names under another copy's ids.

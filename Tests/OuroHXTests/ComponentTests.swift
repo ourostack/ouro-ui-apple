@@ -1084,6 +1084,18 @@ private func target(_ style: OuroHXStyle) -> Double { style.contrast == .increas
         }
     }
 
+    /// With core's colours that are hardest to read on, and a page with none of its own.
+    @Test(arguments: [nil, "#6b3f1d", "#767676", "#777777", "#ffffff", "#000000", "#ffcc00"]) func aPagesBarReadsInEveryThemeAndMode(_ fill: String?) {
+        for (name, style) in styles {
+            let p = OuroPagePalette(style: style, fill: fill)
+            // No words read at 5 to 1 on a middle grey, so core asks 4.5 of them on a colour of the app's own.
+            #expect(ratio(p.title, p.bar) >= (fill == nil || style.contrast == .increased ? target(style) : 4.5), "\(name) title")
+            #expect(ratio(p.ring, p.bar) >= 3, "\(name) focus ring")
+            #expect((p.line == nil) == (fill != nil), "\(name) a line only under a bar with no colour of its own")
+            #expect((p.hasWhiteWords == nil) == (fill == nil), "\(name) the clock")
+        }
+    }
+
     @Test func itemTextReadsInEveryThemeAndMode() {
         for (name, style) in styles {
             let p = OuroItemPalette(style: style)
@@ -1224,6 +1236,15 @@ private func target(_ style: OuroHXStyle) -> Double { style.contrast == .increas
         #expect(third.offset == 22 && abs(third.scale - 0.9) < 1e-9 && abs(third.shade - 0.08) < 1e-9)
         let listed = OuroToastMetrics.placement(depth: 2, expanded: true, above: 100)
         #expect(listed.offset == 116 && listed.scale == 1 && listed.shade == 0 && listed.showsWords)
+    }
+
+    /// A sheet leaves room for every toast it shows, so the ones behind the first cover nothing either (#881).
+    @Test func sheetLeavesRoomForAllItsToasts() {
+        #expect(OuroToastMetrics.room(heights: [], expanded: true) == 0)
+        #expect(OuroToastMetrics.room(heights: [56], expanded: false) == 72)
+        #expect(OuroToastMetrics.room(heights: [56], expanded: true) == 72)
+        #expect(OuroToastMetrics.room(heights: [56, 80, 56], expanded: false) == 94) // 8 + 56 + 22 + 8
+        #expect(OuroToastMetrics.room(heights: [56, 80, 40], expanded: true) == 208) // 8 + 56 + 8 + 80 + 8 + 40 + 8
     }
 
     /// A toast has a hairline edge in every mode, so a light toast on a light page doesn't lean on its shadow alone.
@@ -1478,6 +1499,42 @@ private func target(_ style: OuroHXStyle) -> Double { style.contrast == .increas
         #expect(OuroButtonStyle(.solid).resolvedTone(for: nil) == .primary)
         #expect(OuroButtonStyle(.solid).resolvedTone(for: .cancel) == .primary)
         #expect(OuroButtonStyle(.solid, tone: .secondary).resolvedTone(for: .destructive) == .secondary)
+    }
+}
+
+/// What of a field stays above the keyboard (#765).
+@Suite struct FieldShownTests {
+    // A label and description, a 60-point box with a 24-point line in it, and an error under it.
+    let field = OuroFieldShown(line: 218...242, box: 200...260, field: 0...300)
+
+    @Test func allOfItWhereItFits() {
+        #expect(field.kept(in: 300) == 0...300)
+    }
+
+    @Test func theErrorComesBeforeTheLabel() {
+        #expect(field.kept(in: 299) == 200...300)
+        #expect(field.kept(in: 90) == 218...300)
+    }
+
+    @Test func theLineIsAlwaysKept() {
+        #expect(field.kept(in: 70) == 200...260)
+        #expect(field.kept(in: 50) == 218...260)
+        #expect(field.kept(in: 10) == 218...242)
+    }
+
+    @Test func itScrollsNoFurtherThanItHasTo() {
+        #expect(field.hidden(top: -50, bottom: 270) == 30)
+        #expect(field.hidden(top: 0, bottom: 320) == 0)
+        // Its box and error, not its top: the label leaves the view.
+        #expect(field.hidden(top: 0, bottom: 200) == 100)
+    }
+
+    @Test func itComesBackDownFromAboveTheTop() {
+        #expect(field.hidden(top: 40, bottom: 400) == -40)
+        // The label stays out of view when it doesn't fit.
+        #expect(field.hidden(top: 230, bottom: 310) == -30)
+        // A line taller than the room comes only as far as keeps its foot above the keyboard.
+        #expect(field.hidden(top: 240, bottom: 250) == -8)
     }
 }
 

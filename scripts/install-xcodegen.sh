@@ -56,7 +56,8 @@ else
   stage=$(mktemp -d "$prefix/.install.XXXXXX")
   trap 'rm -rf "$stage"' EXIT
   echo "install-xcodegen: downloading $url"
-  curl --fail --silent --show-error --location --retry 5 --retry-connrefused --connect-timeout 30 --max-time 300 \
+  # GitHub's download server sometimes answers 403 once, which curl retries only with --retry-all-errors.
+  curl --fail --silent --show-error --location --retry 5 --retry-all-errors --connect-timeout 30 --max-time 300 \
     --output "$stage/xcodegen.zip" "$url"
   actual=$(shasum -a 256 "$stage/xcodegen.zip" | awk '{ print $1 }')
   if [ "$actual" != "$sha256" ]; then

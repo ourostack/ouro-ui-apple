@@ -19,7 +19,7 @@ name: Duo tour (reusable)
 #
 #   let hinge = try OuroDuoHinge()          // reads TEST_RUNNER_OURO_DUO_POSTURE_DIR, which this workflow sets
 #   try hinge.set(.partiallyOpen)           // a tabletop or a book, by how the Duo is turned
-#   try hinge.rotateRight()
+#   try hinge.rotateRight(turning: app)     // once more when iOS lost the turn
 #   try hinge.shot("cook-mode-tabletop")    // shots/cook-mode-tabletop.png, in the run's artifact
 #
 # A test that is skipped fails the run: a skip means the hinge never reached it, so nothing was folded.
@@ -37,6 +37,7 @@ on:
       configuration: { description: "Build configuration.", type: string, default: "Debug" }
       prepare: { description: "Shell, run in the app's checkout before the build: generate the project (xcodegen is there when the app has a project.yml), install what the build needs.", type: string, default: "" }
       build-arguments: { description: "More arguments for xcodebuild build-for-testing, one to a line, such as a build setting (NAME=value, spaces allowed).", type: string, default: "" }
+      products-artifact: { description: "The name of an artifact this run already has, with the app's tests built for the simulator: products.tar, holding build-for-testing's Products folder. Then nothing is built here (prepare still runs, without xcodegen), so several calls can share one build and each run some of the tests. Build it with this same Xcode. Empty: built here.", type: string, default: "" }
       test-environment: { description: "Lines of NAME=value the tests read, without the TEST_RUNNER_ prefix, which this adds. Nothing secret: a caller's secrets do not reach here.", type: string, default: "" }
       after: { description: "Shell, run in the app's checkout after the tests whether they passed or not, with UDID (the Duo), HUB (ouro-devicehub) and DUO_DIR (the request folder, with shots/) set: take the store's pictures, or check what the tests left.", type: string, default: "" }
       keep-jobs: { description: "Jobs of a new iPhone the app needs, one launchd name to a line, such as com.apple.chronod for its widgets. The rest are removed, and the push daemon with them: see FIRST_BOOT_JOBS in scripts/ci-simulator.py.", type: string, default: "" }
@@ -113,7 +114,7 @@ jobs:
           echo "::error::No Xcode $XCODE_VERSION on this runner. It has:"; ls -d /Applications/Xcode_*.app; exit 1
       # From its own release, not Homebrew, whose sandbox check fails on some runners (#318).
       - name: XcodeGen, for a project made from project.yml
-        if: hashFiles('app/**/project.yml') != ''
+        if: inputs.products-artifact == '' && hashFiles('app/**/project.yml') != ''
         working-directory: tooling
         run: scripts/install-xcodegen.sh
       - name: Prepare the app
@@ -123,6 +124,7 @@ jobs:
           PREPARE: ${{ inputs.prepare }}
         run: bash -eo pipefail -c "$PREPARE"
       - name: Build the app's tests
+        if: inputs.products-artifact == ''
         working-directory: app
         run: |
           set -eo pipefail
@@ -136,6 +138,30 @@ jobs:
             -destination 'generic/platform=iOS Simulator' -derivedDataPath "$DERIVED" CODE_SIGNING_ALLOWED=NO \
             "$@" > "$RUNNER_TEMP/duo-out/build.log" 2>&1 || { tail -60 "$RUNNER_TEMP/duo-out/build.log"; exit 1; }
           tail -5 "$RUNNER_TEMP/duo-out/build.log"
+      # A download can stop partway and still report success, so only a whole archive counts, and it gets one more try (see
+      # feel-phones.yml).
+      - name: The build another job made
+        if: inputs.products-artifact != ''
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with: { name: "${{ inputs.products-artifact }}", path: "${{ runner.temp }}/products" }
+      - name: The build is whole
+        id: whole
+        if: inputs.products-artifact != ''
+        continue-on-error: true
+        run: tar -tf "$RUNNER_TEMP/products/products.tar" > /dev/null
+      - name: The build, once more
+        if: steps.whole.outcome == 'failure'
+        uses: actions/download-artifact@v4
+        with: { name: "${{ inputs.products-artifact }}", path: "${{ runner.temp }}/products" }
+      - name: Unpack the build
+        if: inputs.products-artifact != ''
+        run: |
+          set -eu
+          tar -xf "$RUNNER_TEMP/products/products.tar" -C "$RUNNER_TEMP"
+          xctestrun="$(find "$RUNNER_TEMP/Products" -maxdepth 1 -name '*.xctestrun' | head -1)"
+          if [ -z "$xctestrun" ]; then echo "::error::products.tar holds no .xctestrun: make it with build-for-testing."; exit 1; fi
+          echo "XCTESTRUN=$xctestrun" >> "$GITHUB_ENV"
       # Building it takes over a minute of every job and its source seldom changes, so the last job's is used while it is the same.
       - name: The ouro-devicehub an earlier job built
         continue-on-error: true
@@ -208,13 +234,14 @@ jobs:
           $TEST_ENVIRONMENT
           EOF
           set --
+          if [ -n "${XCTESTRUN:-}" ]; then set -- -xctestrun "$XCTESTRUN"
+          else set -- "$CONTAINER" "$CONTAINER_PATH" -scheme "$SCHEME" -configuration "$CONFIGURATION" -derivedDataPath "$DERIVED"; fi
           for selector in $ONLY_TESTING; do set -- "$@" "-only-testing:$selector"; done
           # Stopped 8 minutes before the job's own limit, or after 10 quiet minutes: a job stopped at its limit keeps nothing.
           left=$((JOB_MINUTES * 60 - $(date +%s) + JOB_BEGAN - 480)); [ "$left" -gt 60 ] || left=60
           status=0
           OURO_RUN_LIMIT="$left" sh ../tooling/scripts/ci-quiet-watch.sh 600 "$RUNNER_TEMP/duo-out/test.log" \
-            xcodebuild test-without-building "$CONTAINER" "$CONTAINER_PATH" -scheme "$SCHEME" -configuration "$CONFIGURATION" \
-            -destination "id=$UDID" -derivedDataPath "$DERIVED" "$@" -parallel-testing-enabled NO \
+            xcodebuild test-without-building "$@" -destination "id=$UDID" -parallel-testing-enabled NO \
             -resultBundlePath "$RUNNER_TEMP/duo-out/duo.xcresult" || status=$?
           kill "$serve" 2>/dev/null || true
           # The tests' own lines, and a failed test's last steps. Xcode's lines say "error" too, and once pushed the first

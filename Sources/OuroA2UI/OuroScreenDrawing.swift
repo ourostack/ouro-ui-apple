@@ -24,15 +24,20 @@ package struct OuroScreenDrawing: View {
     @State private var spokenMemory = OuroScreenFocusMemory()
     @State private var rings = OuroScreenRings()
 
-    package init(tree: ComposedNode, components: [String: OuroScreenComponent], focus wanted: OuroScreenFocus? = nil,
+    package init(tree: ComposedNode, components: [String: OuroScreenComponent], focus: OuroScreenFocus? = nil,
                  send: @escaping @MainActor (OuroScreenEvent) -> Void) {
+        self.init(tree: tree, components: components, focus: focus, answers: nil, send: send)
+    }
+
+    package init(tree: ComposedNode, components: [String: OuroScreenComponent], focus wanted: OuroScreenFocus? = nil,
+                 answers: OuroScreenAnswers?, send: @escaping @MainActor (OuroScreenEvent) -> Void) {
         self.tree = tree
         self.wanted = wanted
-        pen = OuroScreenPen(components: components, send: send)
+        pen = OuroScreenPen(components: components, answers: answers, send: send)
     }
 
     package var body: some View {
-        OuroScreenNodeView(node: tree, pen: OuroScreenPen(components: pen.components, send: pen.send, rings: rings), focus: $focus, spoken: $spoken)
+        OuroScreenNodeView(node: tree, pen: OuroScreenPen(components: pen.components, answers: pen.answers, send: pen.send, rings: rings), focus: $focus, spoken: $spoken)
             .onChange(of: focus) { _, now in focusMemory.moved(to: now) }
             .onChange(of: spoken) { _, now in spokenMemory.moved(to: now) }
             .onChange(of: tree) { before, now in
@@ -54,6 +59,8 @@ package struct OuroScreenDrawing: View {
 
 struct OuroScreenPen {
     let components: [String: OuroScreenComponent]
+    /// Says when an event has been answered. Nil when whoever draws this can't tell.
+    let answers: OuroScreenAnswers?
     let send: @MainActor (OuroScreenEvent) -> Void
     var rings = OuroScreenRings()
 }
@@ -153,10 +160,30 @@ struct OuroScreenNodeView: View {
     let pen: OuroScreenPen
     let focus: FocusState<[UInt8]?>.Binding
     let spoken: AccessibilityFocusState<[UInt8]?>.Binding
+    @Environment(\.ouroLetsTapsThrough) private var letsTapsThrough
 
     var body: some View {
+        if node.component == "Screen.Item" {
+            // It gives its `@label` to its words, which are its one element.
+            OuroScreenItem(node: node, pen: pen, focus: focus, spoken: spoken)
+                .modifier(OuroPageRow(id: bytes(node.id)))
+        } else if node.component == "Screen.Page" {
+            OuroScreenPage(node: node, pen: pen) { OuroScreenChildren(nodes: node.children, pen: pen, focus: focus, spoken: spoken) }
+                // Another page starts at its own top, with no spinner left from the last one.
+                .id(bytes(node.id))
+        } else {
+            shown
+                .modifier(A2UILabel(label: node.props["@label"]?.string))
+                // What only shows something gives its tap to the pressable row it's in.
+                .allowsHitTesting(!letsTapsThrough || node.canTakeTaps)
+                // A stack's own children say more about where a reader is than the whole of it.
+                .modifier(OuroPageRow(id: bytes(node.id), isOwn: node.component != "Stack"))
+        }
+    }
+
+    private var shown: some View {
         let children = OuroScreenChildren(nodes: node.children, pen: pen, focus: focus, spoken: spoken)
-        Group {
+        return Group {
             if node.component == "Screen.ReactionRing" {
                 OuroScreenReactionRingView(node: node, pen: pen, focus: focus, spoken: spoken)
                     .id(bytes(node.id))
@@ -169,12 +196,90 @@ struct OuroScreenNodeView: View {
                     .focused(focus, equals: bytes(node.id))
                     .accessibilityFocused(spoken, equals: bytes(node.id))
             } else if let part = pen.components[node.component] {
+                // Only the app knows what its part does with a tap, so a card or a badge in it keeps one.
                 part.draw(OuroScreenPartContent(node: node, children: children, send: pen.send))
+                    .environment(\.ouroLetsTapsThrough, false)
             } else {
                 A2UIShownView(node: node) { children }
             }
         }
-        .modifier(A2UILabel(label: node.props["@label"]?.string))
+    }
+}
+
+extension A2UINode {
+    /// Whether it, or something in it, may be there to be pressed. Only the app knows what a part of its own does.
+    fileprivate var canTakeTaps: Bool {
+        switch component {
+        case "Screen.Button", "Screen.ReactionRing": true
+        case "Screen.Item": props["pressable"] == .bool(true) || children.contains(where: \.canTakeTaps)
+        default: component.hasPrefix("App.") || children.contains(where: \.canTakeTaps)
+        }
+    }
+}
+
+/// `Screen.Item` as Ouro HX's ``OuroItem``: its `media` and `actions` name the children that go there, and the rest are its
+/// content.
+private struct OuroScreenItem: View {
+    let node: ComposedNode
+    let pen: OuroScreenPen
+    let focus: FocusState<[UInt8]?>.Binding
+    let spoken: AccessibilityFocusState<[UInt8]?>.Binding
+
+    var body: some View {
+        let first = node.props["media"]?.string.map(bytes), after = (node.props["actions"]?.array ?? []).compactMap(\.string).map(bytes)
+        let media = node.children.first { bytes($0.id) == first }
+        let actions = after.compactMap { id in node.children.first { bytes($0.id) == id } }
+        let content = node.children.filter { bytes($0.id) != first && !after.contains(bytes($0.id)) }
+        let size = OuroItemMediaSize(rawValue: node.text("mediaSize")) ?? OuroItemMetrics.defaultMediaSize
+        OuroItem(node.text("title"), description: node.props["description"]?.string, variant: OuroItemVariant(rawValue: node.text("variant")) ?? .plain,
+                 size: OuroItemSize(rawValue: node.text("size")) ?? .md, mediaSize: size,
+                 onPress: node.props["pressable"] == .bool(true) ? { pressed(.ofButtonAction()) } : nil,
+                 hasMedia: media != nil, hasActions: !actions.isEmpty,
+                 media: OuroScreenItemMedia(node: media, size: size) { kids([$0]) },
+                 content: content.isEmpty ? nil : AnyView(kids(content)), actions: kids(actions),
+                 host: OuroItemHost(spokenTitle: node.props["@label"]?.string, id: bytes(node.id), focus: focus, spoken: spoken) { pressed(.assistiveTechnology) })
+    }
+
+    private func kids(_ nodes: [ComposedNode]) -> OuroScreenChildren { OuroScreenChildren(nodes: nodes, pen: pen, focus: focus, spoken: spoken) }
+    private func pressed(_ origin: A2UIPressOrigin) { pen.send(OuroScreenEvent(id: node.id, event: "press", origin: origin)) }
+}
+
+/// What goes before a row's words. An emoji takes the tile's size and a picture fills its place, where in a stack each has a
+/// size of its own.
+private struct OuroScreenItemMedia: View {
+    let node: ComposedNode?
+    let size: OuroItemMediaSize
+    let drawn: (ComposedNode) -> OuroScreenChildren
+
+    var body: some View {
+        if let node {
+            if size == .icon, node.component == "Text" {
+                Text(node.text("text"))
+            } else if node.component == "Image" {
+                A2UIImageView(url: node.text("url"), description: node.props["@label"]?.string ?? node.text("description"), aspect: "square", fillsItsPlace: size != .icon)
+            } else {
+                drawn(node)
+            }
+        }
+    }
+}
+
+/// `Screen.Page` as Ouro HX's ``OuroPage``.
+private struct OuroScreenPage<Content: View>: View {
+    let node: ComposedNode
+    let pen: OuroScreenPen
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        OuroPage(node.text("title"), fill: node.props["fill"]?.string, layout: OuroPageLayout(rawValue: node.text("layout")) ?? OuroPageMetrics.defaultLayout,
+                 isRefreshing: node.props["refreshing"] == .bool(true), refreshLabel: node.props["refreshLabel"]?.string ?? OuroPageMetrics.refreshLabel,
+                 refreshingLabel: node.props["refreshingLabel"]?.string ?? OuroPageMetrics.refreshingLabel,
+                 onRefresh: node.props["refreshable"] == .bool(true) ? refresh : nil) { content }
+    }
+
+    @MainActor private func refresh() async {
+        let event = OuroScreenEvent(id: node.id, event: "refresh")
+        if let answers = pen.answers { await answers.answer(to: node.id) { pen.send(event) } } else { pen.send(event) }
     }
 }
 

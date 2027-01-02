@@ -21,11 +21,18 @@ public struct OuroAppJob: Sendable, Equatable {
         /// Replaces the whole file, or leaves the old one.
         case fileWrite(path: String, Data)
         case fileDelete(path: String)
+        /// The names of the files right inside a folder, such as `lists`, without the folder and in any order. Folders inside it aren't
+        /// listed. An empty one means the files that are in no folder. A folder that was never there has no files.
+        case fileList(folder: String)
         case settingRead(key: String)
         case settingWrite(key: String, OuroAppValue)
+        /// Takes the setting away, so that reading it fails with `missing`. So does deleting one that isn't there.
+        case settingDelete(key: String)
         /// A secret in the Keychain.
         case keyRead(key: String)
         case keyWrite(key: String, Data)
+        /// Takes the secret's item out of the Keychain. It fails with `missing` when there is none.
+        case keyDelete(key: String)
         case random(count: Int)
         /// One of the actions the app gave ``OuroAppJobs``.
         case action(name: String, OuroAppValue)
@@ -71,10 +78,13 @@ extension OuroAppJob.Work {
         case .fileRead: "file-read"
         case .fileWrite: "file-write"
         case .fileDelete: "file-delete"
+        case .fileList: "file-list"
         case .settingRead: "setting-read"
         case .settingWrite: "setting-write"
+        case .settingDelete: "setting-delete"
         case .keyRead: "key-read"
         case .keyWrite: "key-write"
+        case .keyDelete: "key-delete"
         case .random: "random"
         case .action: "action"
         case .app(let kind, _): kind
@@ -91,12 +101,13 @@ extension OuroAppJob.Work {
     }
 
     /// The kinds core names, in its order.
-    static let kinds = ["request", "file-read", "file-write", "file-delete", "setting-read", "setting-write", "key-read", "key-write", "random", "action"]
+    static let kinds = ["request", "file-read", "file-write", "file-delete", "file-list", "setting-read", "setting-write", "setting-delete",
+                        "key-read", "key-write", "key-delete", "random", "action"]
 
     /// Whether it changes the store. The host keeps the lock while one runs. Core's `STORE_JOBS`.
     var isSave: Bool {
         switch self {
-        case .fileWrite, .fileDelete, .settingWrite, .keyWrite: true
+        case .fileWrite, .fileDelete, .settingWrite, .settingDelete, .keyWrite, .keyDelete: true
         default: false
         }
     }
@@ -105,7 +116,8 @@ extension OuroAppJob.Work {
     var failures: Set<OuroAppFailure> {
         switch self {
         case .request: [.damaged, .offline, .refused, .timedOut, .cancelled, .unsupported]
-        case .fileDelete: [.missing, .locked, .refused, .timedOut, .cancelled, .unsupported]
+        case .fileList: [.damaged, .locked, .refused, .timedOut, .cancelled, .unsupported]
+        case .fileDelete, .settingDelete, .keyDelete: [.missing, .locked, .refused, .timedOut, .cancelled, .unsupported]
         case .fileRead, .fileWrite, .settingRead, .settingWrite, .keyRead, .keyWrite:
             [.missing, .damaged, .locked, .refused, .timedOut, .cancelled, .unsupported]
         case .random: [.refused, .timedOut, .cancelled, .unsupported]
@@ -122,7 +134,8 @@ extension OuroAppJob.Work {
             return text(request.url, "url") ?? text(request.method, "method") ?? request.idempotencyKey.flatMap { text($0, "idempotencyKey") }
                 ?? request.headers.keys.lazy.compactMap { text($0, "headers key") }.first
         case .fileRead(let path), .fileWrite(let path, _), .fileDelete(let path): return text(path, "path")
-        case .settingRead(let key), .keyRead(let key), .keyWrite(let key, _): return text(key, "key")
+        case .fileList: return nil
+        case .settingRead(let key), .settingDelete(let key), .keyRead(let key), .keyWrite(let key, _), .keyDelete(let key): return text(key, "key")
         case .settingWrite(let key, let value): return text(key, "key") ?? value.problem
         case .random(let count): return count > 0 ? nil : "count: expected a positive whole number"
         case .action(let name, let input): return text(name, "name") ?? input.problem
@@ -142,12 +155,19 @@ extension OuroAppJob.Work {
             switch self {
             case .request: fits = value.object.map(Self.isResponse) ?? false
             case .fileRead, .keyRead: fits = value.bytes != nil
-            case .fileWrite, .fileDelete, .settingWrite, .keyWrite: fits = value == .null
+            case .fileList: fits = value.array.map(Self.areNames) ?? false
+            case .fileWrite, .fileDelete, .settingWrite, .settingDelete, .keyWrite, .keyDelete: fits = value == .null
             case .random(let count): fits = value.bytes?.count == count
             case .settingRead, .action, .app: return value.problem
             }
             return fits ? nil : "\(kind) can't give that back"
         }
+    }
+
+    /// By bytes, because to Swift two spellings of an accented letter are one name.
+    private static func areNames(_ list: [OuroAppValue]) -> Bool {
+        let names = list.compactMap { $0.string.map { Array($0.utf8) } }
+        return names.count == list.count && Set(names).count == names.count && names.allSatisfy { !$0.isEmpty && !$0.contains(UInt8(ascii: "/")) }
     }
 
     private static func isResponse(_ response: [String: OuroAppValue]) -> Bool {

@@ -19,7 +19,7 @@ every other agent that comes knocking.
 ```swift
 // Package.swift
 platforms: [.iOS(.v18), .macOS(.v15)],
-.package(url: "https://github.com/ourostack/ouro-ui-apple.git", exact: "1.28.0"),
+.package(url: "https://github.com/ourostack/ouro-ui-apple.git", exact: "1.30.1"),
 
 // your target
 .product(name: "OuroHX", package: "ouro-ui-apple"),
@@ -39,7 +39,7 @@ plugin only Xcode has.
 
 ### A first screen
 
-A settings screen with a validated field, a checkbox, a segmented control and a confirmation sheet. It is a whole app: put it in
+A settings screen with a validated field, a checkbox, a segmented control and a confirmation dialog. It is a whole app: put it in
 your app target, or in `Sources/<YourApp>/App.swift` of a package with the lines above. CI builds it from this README as a new
 app, for the Mac and the iOS Simulator (`scripts/readme-app.sh`).
 
@@ -55,37 +55,46 @@ struct SettingsScreen: View {
     @State private var email = ""
     @State private var news = true
     @State private var appearance: Appearance = .system
-    @State private var nameError: String?
-    @State private var emailError: String?
+    @State private var checked = false
     @State private var confirmDelete = false
 
+    private var nameError: String? {
+        checked && name.trimmingCharacters(in: .whitespaces).isEmpty ? "Enter a display name." : nil
+    }
+    private var emailError: String? {
+        checked && !email.contains("@") ? "Enter an email address, such as jo@example.com." : nil
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            OuroTextField("Display name", text: $name, error: nameError, required: true)
-            OuroTextField("Email", text: $email, error: emailError, type: .email, required: true)
-            OuroCheckbox("Email me about new features", isOn: $news)
-            OuroSegmentedControl("Appearance", selection: $appearance, items: [
-                OuroSegment("System", value: .system),
-                OuroSegment("Light", value: .light),
-                OuroSegment("Dark", value: .dark),
-            ])
-            OuroButton("Save", systemImage: "checkmark", fullWidth: true) { save() }
-            OuroButton("Delete account", systemImage: "trash", tone: .destructive, variant: .outline, fullWidth: true) {
-                confirmDelete = true
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    OuroTextField("Display name", text: $name, error: nameError, required: true)
+                    OuroTextField("Email", text: $email, error: emailError, type: .email, required: true)
+                    OuroCheckbox("Email me about new features", isOn: $news)
+                    OuroSegmentedControl("Appearance", selection: $appearance, items: [
+                        OuroSegment("System", value: .system),
+                        OuroSegment("Light", value: .light),
+                        OuroSegment("Dark", value: .dark),
+                    ])
+                    OuroButton("Save", systemImage: "checkmark", fullWidth: true) { save() }
+                    OuroButton("Delete account", systemImage: "trash", tone: .destructive, variant: .outline, fullWidth: true) {
+                        confirmDelete = true
+                    }
+                }
+                .padding()
             }
+            .navigationTitle("Settings")
         }
-        .padding()
-        .preferredColorScheme(appearance == .system ? nil : appearance == .dark ? .dark : .light)
-        .ouroSheet(isPresented: $confirmDelete, title: "Delete your account?", description: "This removes your settings for good.") {
-            EmptyView()
-        } footer: {
-            OuroButton("Delete", systemImage: "trash", tone: .destructive) { confirmDelete = false }
-        }
+        .ouroColorScheme(appearance == .system ? nil : appearance == .dark ? .dark : .light)
+        .ouroConfirmDialog(
+            "Delete your account?", isPresented: $confirmDelete, description: "This removes your settings for good.",
+            confirmLabel: "Delete", tone: .destructive
+        ) {}
     }
 
     private func save() {
-        nameError = name.trimmingCharacters(in: .whitespaces).isEmpty ? "Enter a display name." : nil
-        emailError = email.contains("@") ? nil : "Enter an email address, such as jo@example.com."
+        checked = true
         if nameError == nil, emailError == nil { toast("Settings saved", tone: .success) }
     }
 }
@@ -104,7 +113,7 @@ Ouro UI is one system with a web half and an Apple half, and each half has a sid
 
 | | Web ([ourostack/ouro-ui](https://github.com/ourostack/ouro-ui)) | Apple (this package) |
 |---|---|---|
-| People (Ouro HX) | React components you copy into your app with the shadcn CLI | `OuroHX`: `OuroButton`, `OuroBadge`, `OuroCard`, `OuroItem`, `OuroTextField`, `OuroOtpField`, `OuroSegmentedControl`, `OuroCheckbox`, `OuroField`, `OuroSwitch`, `OuroSelect`, `OuroRing` (a preview), `OuroReactionRing` (a preview), `OuroTabs`, `OuroDialog`, `OuroConfirmDialog`, `OuroSidebar`, `OuroConversationList`, `OuroMessage`, `OuroMessageList`, `OuroComposer`, `OuroReactionBar`, `OuroMarkdown`, `OuroTable`, `OuroSeparator`, `OuroDescriptionList`, `OuroAvatar`, `OuroSkeleton`, `OuroSpinner`, `OuroProgress`, `OuroPageHeader`, `OuroEmptyState`, `OuroBanner`, `OuroSyncStatus`, `.ouroSheet` and toasts, the spring, the press, haptics and six themes; `OuroFeel` checks how it feels |
+| People (Ouro HX) | React components you copy into your app with the shadcn CLI | `OuroHX`: `OuroButton`, `OuroBadge`, `OuroCard`, `OuroItem`, `OuroTextField`, `OuroOtpField`, `OuroSegmentedControl`, `OuroCheckbox`, `OuroField`, `OuroSwitch`, `OuroSelect`, `OuroRing` (a preview), `OuroReactionRing` (a preview), `OuroTabs`, `OuroDialog`, `OuroConfirmDialog`, `OuroSidebar`, `OuroConversationList`, `OuroMessage`, `OuroMessageList`, `OuroComposer`, `OuroReactionBar`, `OuroMarkdown`, `OuroTable`, `OuroSeparator`, `OuroDescriptionList`, `OuroAvatar`, `OuroSkeleton`, `OuroSpinner`, `OuroProgress`, `OuroPage`, `OuroPageHeader`, `OuroEmptyState`, `OuroBanner`, `OuroSyncStatus`, `.ouroSheet` and toasts, the spring, the press, haptics and six themes; `OuroFeel` checks how it feels |
 | Agents (Ouro AX) | a kit for command lines, HTTP APIs and MCP servers, and an X-ray that calls them from outside | `OuroAX` outcomes shaped like web's, an X-ray for an app's App Intents (`ouro-ax-xray`), and `OuroReins` to drive its screens |
 | Both, from one declaration | a command line, MCP and WebMCP tools and a web control | an App Intent, a SwiftUI button and a Reins action |
 
@@ -118,7 +127,7 @@ Ouro UI's [one action model](https://github.com/ourostack/ouro-ui-core/blob/main
 
 | Product | For | What it has |
 |---|---|---|
-| `OuroHX` | your app | the components: `OuroButton` (solid, soft, outline, plain, glass; rounded or pill; `name:` for one that shows only an icon), `OuroBadge` (solid, soft, outline), `OuroCard` (outline or plain), `OuroItem` and `OuroItemGroup` (rows and lists of them), `OuroTextField` (a labelled field with its keyboard, autofill, error and show password), `OuroOtpField` (a texted or emailed code iOS fills in), `OuroSegmentedControl` (one of a few views, 44 points to touch), `OuroCheckbox` (checked, not or mixed), `OuroField`, `OuroSwitch`, `OuroSelect` (a labelled control with its description and error, an on-and-off setting, a menu of choices), `OuroRing` (a preview: things round a centre, turned until one clicks into place at the top), `OuroReactionRing` (a preview: a round button that opens a ring of emoji to react with), `OuroTabs` (panels switched in place), `OuroDialog` and `OuroConfirmDialog` (`.ouroDialog` and `.ouroConfirmDialog` over a scrim), `OuroSidebar` and `OuroConversationList` (where you are and what is open), `OuroMessage`, `OuroMessageList`, `OuroComposer` and `OuroReactionBar`, `OuroMarkdown` (a chat, down to Send and Stop), `OuroTable` (sortable data), `OuroSeparator` (a line, with words in it or not), `OuroDescriptionList` (terms and their details), `OuroAvatar` (a picture or initials in a hue that matches web's, with presence), `OuroSkeleton`, `OuroSpinner` and `OuroProgress` (loading, known and unknown), `OuroPageHeader` (a page's or section's title, eyebrow, description, actions and picture), `OuroEmptyState`, `OuroBanner`, `OuroSyncStatus` (saved, saving, offline, not saved, with Retry), `.ouroSheet`, and toasts (`.ouroToaster()` at the root, then `@Environment(\.ouroToast)`), `.ouroImmersiveControls` (a top and a bottom bar over a page, photo or video that never moves for them, in the bands beside the camera and over the home indicator); `.ouroTheme(.pearl)`, `ouroColors` and radii in the environment; `OuroColor` (contrast, increased contrast, adaptive colours); `OuroAccessibleName` (core's rule for a name a screen reader speaks, which every component checks its names by); `OuroMotion` (core's spring and curves, polite under Reduce Motion); `OuroHaptics` (one named table of moments); `OuroFoldPosture` and `OuroFoldReader` (tabletop, book, closed) |
+| `OuroHX` | your app | the components: `OuroButton` (solid, soft, outline, plain, glass; rounded or pill; `name:` for one that shows only an icon), `OuroBadge` (solid, soft, outline), `OuroCard` (outline or plain), `OuroItem` and `OuroItemGroup` (rows and lists of them), `OuroTextField` (a labelled field with its keyboard, autofill, error and show password), `OuroOtpField` (a texted or emailed code iOS fills in), `OuroSegmentedControl` (one of a few views, 44 points to touch), `OuroCheckbox` (checked, not or mixed), `OuroField`, `OuroSwitch`, `OuroSelect` (a labelled control with its description and error, an on-and-off setting, a menu of choices), `OuroRing` (a preview: things round a centre, turned until one clicks into place at the top), `OuroReactionRing` (a preview: a round button that opens a ring of emoji to react with), `OuroTabs` (panels switched in place), `OuroDialog` and `OuroConfirmDialog` (`.ouroDialog` and `.ouroConfirmDialog` over a scrim), `OuroSidebar` and `OuroConversationList` (where you are and what is open), `OuroMessage`, `OuroMessageList`, `OuroComposer` and `OuroReactionBar`, `OuroMarkdown` (a chat, down to Send and Stop), `OuroTable` (sortable data), `OuroSeparator` (a line, with words in it or not), `OuroDescriptionList` (terms and their details), `OuroAvatar` (a picture or initials in a hue that matches web's, with presence), `OuroSkeleton`, `OuroSpinner` and `OuroProgress` (loading, known and unknown), `OuroPageHeader` (a page's or section's title, eyebrow, description, actions and picture), `OuroEmptyState`, `OuroBanner`, `OuroSyncStatus` (saved, saving, offline, not saved, with Retry), `.ouroSheet`, and toasts (`.ouroToaster()` at the root, then `@Environment(\.ouroToast)`), `.ouroImmersiveControls` (a top and a bottom bar over a page, photo or video that never moves for them, in the bands beside the camera and over the home indicator); `.ouroTheme(.pearl)`, `ouroColors` and radii in the environment; `OuroColor` (contrast, increased contrast, adaptive colours); `OuroAccessibleName` (core's rule for a name a screen reader speaks, which every component checks its names by); `OuroMotion` (core's spring and curves, polite under Reduce Motion); `OuroHaptics` (one named table of moments); `OuroFoldPosture` and `OuroFoldReader` (tabletop, book, closed); `OuroReports` (whether what somebody did worked and how long it took, to a function your app plugs in) |
 | `OuroHXTesting` | your tests | `OuroSnapshot` (light, dark, increased contrast), `ouroAccessibilityAudit`, `OuroDuoHinge` (fold the Duo simulator from a UI test), `OuroPhone` (one phone of a [two-phone walk](#apps-walk-their-first-run-on-two-phones)), `OuroSameTree` (core's theme rule: compare the accessibility tree you read under each theme, scheme and contrast setting), `OuroSameScreen` (core's same-screen rule: compare your reading of a journey's screen, step by step, with web's) |
 | `OuroAX` | your app | `OuroAX.Outcome` and `OuroAX.Problem` (web's `ax-outcome` and `ax-problem`, field for field), exit codes, entity queries with fuzzy matching, `OuroAXOutcomeIntent`, `OuroAXPackage` |
 | `OuroAXTesting` | your tests | Siri evaluation wordings and pass rates; the App Intents X-ray's checks, reports and Siri scenario sets (`AXXray`) |
@@ -132,7 +141,7 @@ Ouro UI's [one action model](https://github.com/ourostack/ouro-ui-core/blob/main
 | `OuroA2UI` | your app, when an agent composes UI for a person | `A2UISurface`: Ouro HX's [A2UI](https://github.com/a2ui-project/a2ui) catalog in SwiftUI, where every button is one of your declared actions and pressing it follows its consent class; `A2UI.validate` and `A2UI.resolve`, and `ComposedTree` for a tree that came another way, ported from core and proved against core's conformance cases ([agent-composed UI](#agent-composed-ui-a2ui)); `OuroFluid`, core's Ouro Fluid engine in JavaScriptCore ([Ouro Fluid](#ouro-fluid)); `OuroScreen`, a preview, for a screen of your own app ([an app's own screen](#an-apps-own-screen-preview)) |
 | `OuroApp` | your app, when its behaviour is shared code | A preview. Runs code you wrote once and compiled for each platform: tells it what happened, shows the screen it gives back, and does its saves and requests ([docs/ouro-app/README.md](docs/ouro-app/README.md)) |
 | `OuroIdeas` | your app | "Got an idea?": `IdeasRow` for your help or settings page, `IdeasBoard` to send an idea and want other people's, and `IdeasSpot`, which shows somebody their own words under what they asked for. You give it an `IdeasStore`, functions over your own service, and your words; it keeps and sends nothing itself ([decision](docs/decisions/2026-12-28-ouro-ideas.md)) |
-| `OuroIdeasService` | your app, if its board is on Ouro's own idea service | `IdeasStore.service(board: "your-app")`, the store already written. The phone keeps one random id, and nobody needs an account. An app that keeps its ideas elsewhere leaves this out and writes its own `IdeasStore` |
+| `OuroIdeasService` | your app, if its board is on Ouro's own idea service | `IdeasStore.service(board: "your-app")`, the store already written. The phone keeps one random id, and nobody needs an account. Give the board an `IdeasPhone` with an `address`, and your own server can tell somebody on their phone when there's an answer ([how](Sources/OuroIdeas/OuroIdeas.docc/Notifications.md)). An app that keeps its ideas elsewhere leaves this out and writes its own `IdeasStore` |
 | `ouro-devicehub` | a Mac CI job | presses Device Hub's buttons: `dump`, `press "Partially Open"`, `serve <dir>` |
 
 ```swift
@@ -302,7 +311,7 @@ ComposedSurface(shown.tree, data: shown.data, onPress: callTool, onHandoff: open
 
 ### An app's own screen (preview)
 
-`OuroScreen` draws a screen of your app from a tree your own code made, so one description of it draws here, on Android and on the web. It can change without notice until an app has shipped with it on all three. The parts of Ouro's a person can press so far are `Screen.Button` and `Screen.ReactionRing`, a round button that opens a ring of `Screen.Reaction`s; parts of your own have names that start with `App.`.
+`OuroScreen` draws a screen of your app from a tree your own code made, so one description of it draws here, on Android and on the web. It can change without notice until an app has shipped with it on all three. The parts of Ouro's a person can press so far are `Screen.Button`, `Screen.Item`, a row, and `Screen.ReactionRing`, a round button that opens a ring of `Screen.Reaction`s. `Screen.Page` is a whole page, with its title in the bar and a refresh of its own; parts of your own have names that start with `App.`.
 
 ```swift
 OuroScreen(tree) { event in
@@ -412,11 +421,13 @@ components look like, which follow the design and may change in any release.
 `main` runs `scripts/api-break.sh` before any release, and so does the full CI on a branch. It compares the API with the
 last release tag through
 [`swift package diagnose-api-breaking-changes`](https://github.com/swiftlang/swift-package-manager/blob/main/Sources/PackageManagerDocs/Documentation.docc/Package/PackageDiagnoseAPIBreakingChange.md).
-A break fails it, unless a commit since that release starts `Breaking:`, as a merged pull request titled that way does.
+A break fails it, except one in the preview `OuroApp`, and unless a commit since that release starts `Breaking:`, as a merged pull request titled that way does.
+Swift's tool looks at one function at a time, so it can report a break that is none for a caller. That one passes when calls written for
+the last release, in `scripts/api-calls/<its tag>/`, name it and its module and still compile.
 
 ## CI
 
-- **Free GitHub-hosted runners** (`ubuntu-latest`, `macos-26`) run on every pull request and push: core provenance, `swift build` and `swift test`, the skills linter, the iOS Simulator build, DocC and the gallery. The README's first screen is built as a new app from this README, for the Mac and the iOS Simulator, when the README, `OuroHX` or the workflow changes and on every push (`scripts/readme-app.sh`). The gallery's macOS build runs `ActionPressTests` and `JumpFocusTests` when the gallery or `OuroHX` changes, on pull requests and on `main` (`gallery-mac-presses.yml`, not a required check). The gallery's UI tests run on `main`, on an iPhone and a 13-inch iPad. A pull request that changes core's vendored journeys by more than a version number runs the iPhone shard and the package tests that read them, one that changes its component claims runs the package tests, and no other pull request runs either (`vendored` in `scripts/ci-proof.py`). So do Ouro Feel's fixture tests, in three shards on an iPhone, and its clock-blanking tests on an iPad, where the iPhone fixture runs in compatibility mode. A suite is skipped when exactly what it reads passed in the last 24 hours, on `main` or a branch (`scripts/ci-proof.py`); a new or unknown file counts as something it reads. A shard whose runner has a broken simulator service stops within about a minute and runs again on a fresh runner. Their Xcode 26 has no iOS 27 SDK, so the hinge APIs, AppIntentsTesting and the Siri AI parts compile out behind SDK checks (`#if canImport(SwiftUICore, _version: 8.0.85)` and `canImport`), never compiler checks: Xcode 27.0 and 27.1 have Swift 6.4 but older SDKs.
+- **Free GitHub-hosted runners** (`ubuntu-latest`, and `macos-26` on `main` and in `ci.yml` for a fix of a red `main`, or `macos-latest`, the same image, elsewhere) run on every pull request and push: core provenance, `swift build` and `swift test`, the skills linter, the iOS Simulator build, DocC and the gallery. The README's first screen is built as a new app from this README, for the Mac and the iOS Simulator, when the README, `OuroHX` or the workflow changes and on every push (`scripts/readme-app.sh`). The gallery's macOS build runs `ActionPressTests` and `JumpFocusTests` when the gallery or `OuroHX` changes, on pull requests and on `main` (`gallery-mac-presses.yml`, not a required check). The gallery's UI tests run on `main`, on an iPhone and a 13-inch iPad. A pull request that changes core's vendored journeys by more than a version number runs the iPhone shard and the package tests that read them, one that changes its component claims runs the package tests, and no other pull request runs either (`vendored` in `scripts/ci-proof.py`). So do Ouro Feel's fixture tests, in three shards on an iPhone, and its clock-blanking tests on an iPad, where the iPhone fixture runs in compatibility mode. A suite is skipped when exactly what it reads passed in the last 24 hours, on `main` or a branch (`scripts/ci-proof.py`); a new or unknown file counts as something it reads, and code only a Mac compiles (`#if os(macOS)`) doesn't. A shard whose runner has a broken simulator service stops within about a minute and runs again on a fresh runner. Their Xcode 26 has no iOS 27 SDK, so the hinge APIs, AppIntentsTesting and the Siri AI parts compile out behind SDK checks (`#if canImport(SwiftUICore, _version: 8.0.85)` and `canImport`), never compiler checks: Xcode 27.0 and 27.1 have Swift 6.4 but older SDKs.
 - **The `xcode-27` runner** costs a public repository nothing, but our Macs are few, so it runs only what needs Xcode 27 or an iOS 27 OS: the Xcode 27 build and test, builds with Xcode 27.0's and 27.1's older SDKs (which also print each SDK's SwiftUICore version), the fixture X-ray lanes, the Siri AI compile lane, the gallery's fold tests on a folded iPhone Duo simulator (`gallery-duo`, which calls the same `duo-tour.yml` an app calls), and the two-phone walk on iOS 27 (`two-phones-ios-27`, only when the walk's own files changed since the last finished run). These run on pushes to `main`, one commit at a time: the newest push waits, and an older one still waiting is replaced (`ci.yml`, `concurrency`). The one exception is the X-ray lanes, which also run on a pull request that changes what they read, so a break is caught before merge. `xray-apps.yml` runs on releases only. `ios27-claims.yml` runs the component claims on iOS 27 for each commit on `main` that a release would ship (RELEASING.md).
 - **When the free image ships Xcode 27,** drop the lane: point those jobs at `macos-26` (or `macos-latest`), delete their `if:` gates, and remove this paragraph.
 - No self-hosted runners.
@@ -450,7 +461,7 @@ choose the poses with `OuroDuoHinge` (`OuroHXTesting`):
 ```swift
 let hinge = try OuroDuoHinge()
 try hinge.set(.partiallyOpen)       // a tabletop or a book, by how the Duo is turned
-try hinge.rotateRight()
+try hinge.rotateRight(turning: app) // turns again if iOS lost the turn and left the app as it was (#924)
 try hinge.shot("cook-mode-tabletop") // the Mac's picture of every Duo display, in the run's artifact
 guard try hinge.appHasKeys("com.my.app") else { … } // iOS kept the keyboard to itself after the fold (#460): start afresh
 ```
@@ -468,7 +479,7 @@ gets the push, B drops one, A reacts. One runner every app shares ([`two-phones.
 UI tests together on two iPhone simulators, against one backend. It runs in two places, because a simulator gets a push
 token only on a physical Mac ([why](docs/decisions/2026-12-22-two-phones.md)):
 
-**On every pull request**, on the free `macos-26` runner, through [`two-phones.yml`](.github/workflows/two-phones.yml).
+**On every pull request**, on the free `macos-latest` runner, through [`two-phones.yml`](.github/workflows/two-phones.yml).
 It checks everything but the pushes, and its result says so:
 
 ```yaml
@@ -497,7 +508,7 @@ OURO_BACKEND_ENV="$KEYS" python3 -I scripts/two-phones.py run --push --status \
 ```
 
 It builds, starts the backend and waits up to 5 minutes for it to answer, then boots one simulator at a time, each once the 1-minute load is under 10 per core; if that
-takes over 15 minutes, it stops before any test. (A GitHub-hosted runner waits once, after both, and goes on after 10 minutes; the result says if it was still overloaded. There it also removes the jobs a new iPhone runs on its first day, such as indexing and widgets, and the push daemon, since no push can arrive there, once each simulator is up. If your app needs one, name it: `--keep-job com.apple.chronod`, or `keep-jobs` in the workflow. `--min-ios 27.0`, or `min-ios`, fails the walk when a simulator runs an older iOS.) `OURO_BACKEND_ENV` holds lines of `NAME=value`, such as the APNs key, that only the backend gets. The backend command must keep running: if it ends, the walk stops and shows the end of its log. If your Mac has its own rules for booting simulators, name the program that applies them with `--boot-command`; it gets a UDID and exits 0 when that simulator is ready, or 75 for "not now". It must leave `com.apple.apsd` running, or no push can arrive. If your Mac should run only one simulator, `--b-command 'node scripts/joiner.mjs'` in place of `--b` lets a program play phone B through the backend; the result then says "One phone", never "Two phones". When a `--push` walk fails, `--out` gets a `private` folder with each simulator's push logs: they can hold device tokens, so don't publish them. `--out` must be a new
+takes over 15 minutes, it stops before any test. (A GitHub-hosted runner waits once, after both, and goes on after 10 minutes; the result says if it was still overloaded. There the jobs a new iPhone runs on its first day, such as indexing and widgets, never start, nor does the push daemon, since no push can arrive there. If your app needs one, name it: `--keep-job com.apple.chronod`, or `keep-jobs` in the workflow. `--min-ios 27.0`, or `min-ios`, fails the walk when a simulator runs an older iOS.) `OURO_BACKEND_ENV` holds lines of `NAME=value`, such as the APNs key, that only the backend gets. The backend command must keep running: if it ends, the walk stops and shows the end of its log. If your Mac has its own rules for booting simulators, name the program that applies them with `--boot-command`; it gets a UDID and exits 0 when that simulator is ready, or 75 for "not now". It must leave `com.apple.apsd` running, or no push can arrive. If your Mac should run only one simulator, `--b-command 'node scripts/joiner.mjs'` in place of `--b` lets a program play phone B through the backend; the result then says "One phone", never "Two phones". When a `--push` walk fails, `--out` gets a `private` folder with each simulator's push logs: they can hold device tokens, so don't publish them. `--out` must be a new
 folder that git ignores. Each test holds one phone (`OuroPhone`, in `OuroHXTesting`):
 
 ```swift

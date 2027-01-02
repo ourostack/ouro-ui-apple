@@ -123,9 +123,10 @@ public struct FeelFilm: Codable, Equatable, Sendable {
 
     /// Seconds from the film's start until the element reached the place it then kept to the end, within
     /// `tolerance` points; nil if it never appeared, or if the film stalled (its end is not the motion's end).
+    /// One frame the simulator reported late as it came to rest is not motion.
     public func settleTime(of key: String, tolerance: Double = 0.5) -> Double? {
         if stalledAt != nil { return nil }
-        let track = track(key)
+        let track = Self.withoutLateFrames(track(key))
         guard let last = track.last else { return nil }
         var settled = last.t
         for sample in track.reversed() {
@@ -191,13 +192,14 @@ public struct FeelFilm: Codable, Equatable, Sendable {
     // MARK: Jumps
 
     /// A jump is the element moving more than `limit` points after it had landed: after its first move, then `rest`
-    /// seconds still. Its first move from rest is the transition itself, so start the film before the transition.
+    /// seconds still. Its first move from rest is the transition itself, so start the film before the transition. One frame
+    /// the simulator reported late as it came to rest is not a jump.
     public func jumps(of key: String, rest: Double = 0.3, limit: Double = 2, tolerance: Double = 0.5) -> FeelResult {
         timed(jumpsUntimed(of: key, rest: rest, limit: limit, tolerance: tolerance))
     }
 
     private func jumpsUntimed(of key: String, rest: Double, limit: Double, tolerance: Double) -> FeelResult {
-        let track = track(key)
+        let track = Self.withoutLateFrames(track(key))
         var findings: [FeelFinding] = [stall(), unseen(key)].compactMap { $0 }
         var stillSince = track.first?.t ?? 0
         var landed = false

@@ -102,12 +102,13 @@ extension Ideas: ReinsDrivable {
     }
 
     private func known(_ found: Bool, _ id: String) throws {
+        guard !isTakingBack else { throw IdeasReinsError.isTakingBack }
         guard found else { throw IdeasReinsError(description: "That doesn't work for \(id). Read ls again for the ideas it works for.") }
         guard !busy.contains(id) else { throw IdeasReinsError(description: "Something is still going through for \(id). Try again when it's done.") }
     }
 
     private func wentThrough(_ kind: Failure) throws {
-        if failure == kind, let problem { throw IdeasReinsError(description: problem) }
+        if let problem = problem(of: kind) { throw IdeasReinsError(description: problem) }
     }
 
     private func written(_ text: String) throws -> String {
@@ -117,4 +118,8 @@ extension Ideas: ReinsDrivable {
     }
 }
 
-struct IdeasReinsError: Error, CustomStringConvertible { let description: String }
+struct IdeasReinsError: Error, CustomStringConvertible {
+    let description: String
+
+    static let isTakingBack = IdeasReinsError(description: "Their ideas are being taken back. Try again when that's done.")
+}

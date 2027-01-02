@@ -5,6 +5,9 @@
 # checkout contains. A break fails from 0.9.0 on, unless a commit since that tag starts "Breaking:"
 # (a merge takes its pull request's title); before 0.9.0 it is reported only. A new token in one of core's OuroExtra… lists
 # (OuroTokens.swift) isn't a break, though Swift's tool counts any new enum case as one; a token taken away is.
+# A break that isn't one for a caller passes once scripts/api-calls/<that tag>/ has a file of calls written for the tag, with a line
+# "// Still works in <module>: <the break's words>", and the file compiles against this checkout. The next release leaves that folder behind.
+# OuroApp is a preview, which the README leaves out of source stability, so its breaks are printed and pass.
 # Exit 0 when nothing public changed that a caller would notice.
 set -uo pipefail
 base=$(git tag --merged HEAD --list 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | head -1)
@@ -14,9 +17,9 @@ enforced=0; if [ "$major" -ge 1 ] || [ "$minor" -ge 9 ]; then enforced=1; fi
 echo "Comparing the public API with $base (breaks $( [ $enforced = 1 ] && echo fail || echo 'are reported only, before 0.9.0'))."
 out=$(swift package diagnose-api-breaking-changes "$base" 2>&1); status=$?
 echo "$out"
-# Swift prints a break as "API breakage: ..."; an error of its own can leave a module unread beside other modules' breaks.
-failed=$(printf '%s\n' "$out" | grep -E '^([^ ]+:[0-9]+(:[0-9]+)?: )?error: ' | grep -v 'API breakage:' || true)
-if [ "$status" -ne 0 ] && [ -n "$failed" ]; then
+# Swift exits 1 for a break and prints it as "API breakage: ..."; an error of its own can leave a module unread beside other modules' breaks.
+failed=$(printf '%s\n' "$out" | grep -E '^(.+:[0-9]+(:[0-9]+)?: )?error: ' | grep -v 'API breakage:' || true)
+if [ "$status" -gt 1 ] || { [ "$status" -ne 0 ] && [ -n "$failed" ]; }; then
   echo "The comparison itself failed (exit $status), not a break: read the log above."
   if [[ "$out" == *"error: invalid absolute path "* ]]; then
     echo "On Xcode 27, try Xcode 26 by setting DEVELOPER_DIR to its Contents/Developer directory and running scripts/api-break.sh again."
@@ -24,7 +27,32 @@ if [ "$status" -ne 0 ] && [ -n "$failed" ]; then
   exit "$status"
 fi
 found=$(printf '%s\n' "$out" | grep -E 'API breakage:' || true)
-breaks=$(printf '%s\n' "$found" | grep -vE 'enumelement OuroExtra[A-Za-z]+\.[A-Za-z0-9]+ has been added as a new enum case( \[#[a-z-]+\])?$' || true)
+# Breaks that calls in scripts/api-calls excuse, as "Module: words", from each file that compiles.
+works=""
+for calls in "$(dirname "$0")/api-calls/$base"/*.swift; do
+  [ -n "$found" ] && [ -f "$calls" ] || continue
+  floor=$(sed -n 's/.*\.macOS(\.v\([0-9]*\)).*/\1/p' Package.swift | head -1)
+  if built=$(swift build --show-bin-path) && swiftc -typecheck -parse-as-library -swift-version 6 \
+      -target "$(uname -m)-apple-macosx$floor.0" -I "$built/Modules" -I "$built" "$calls"; then
+    works+=$(sed -n 's/^\/\/ Still works in //p' "$calls")$'\n'; echo "$calls compiles, so the breaks it names pass."
+  else
+    echo "$calls doesn't compile, so the breaks it names stand."
+  fi
+done
+# Swift lists each module's breaks under its name, and may say each one before that too, as a warning without the module.
+covered=$(printf '%s\n' "$out" | WORKS="$works" awk -v preview=OuroApp '
+  BEGIN { n = split(ENVIRON["WORKS"], excused, "\n"); for (i = 1; i <= n; i++) works[excused[i]] = 1 }
+  function said(line) { sub(/.*API breakage: /, "", line); sub(/ \[#[a-z-]+\]$/, "", line); return line }
+  / detected in [A-Za-z0-9_]+:?$/ { module = $NF; sub(/:$/, "", module); next }
+  /^$/ { module = ""; next }
+  /API breakage:/ {
+    listed = /^[ \t]/ && module != ""
+    if (listed && (module == preview || (module ": " said($0)) in works)) { passed[said($0)] = 1; next }
+    lines[++count] = $0; named[count] = listed
+  }
+  END { for (i = 1; i <= count; i++) if (named[i] || !(said(lines[i]) in passed)) print lines[i] }') || { echo "Reading the breaks failed, so they stand."; exit 1; }
+breaks=$(printf '%s\n' "$covered" | grep -vE 'enumelement OuroExtra[A-Za-z]+\.[A-Za-z0-9]+ has been added as a new enum case( \[#[a-z-]+\])?$') ||
+  [ $? = 1 ] || { echo "Reading the breaks failed, so they stand."; exit 1; }
 summary=${GITHUB_STEP_SUMMARY:-/dev/null}
 if [ -z "$breaks" ] && { [ $status -eq 0 ] || [ -n "$found" ]; }; then
   echo "### Public API: no break since $base" >> "$summary"; exit 0

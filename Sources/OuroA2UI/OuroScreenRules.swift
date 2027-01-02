@@ -40,11 +40,18 @@ extension OuroScreenCatalog {
         if ComposedTree.tooNestedAt(tree) != nil { return problems }
         func fail(_ path: String, _ message: String) { problems.append(ComposedTreeProblem(path: path, message: message)) }
         var seen = Set<[UInt8]>()
-        func visit(_ node: A2UIJSON, _ at: String) {
+        let hasPageTitle = ["Screen.Page", "Screen.TabView"].contains(tree["component"]?.string)
+        func visit(_ node: A2UIJSON, _ at: String, in parent: String?) {
             // The check above has said what is wrong with one that isn't a node.
             guard let o = node.object, let id = o["id"]?.string, let name = o["component"]?.string, let props = o["props"]?.object, let children = o["children"]?.array else { return }
             if !seen.insert(bytes(id)).inserted {
                 fail("\(at)/id", "\(A2UIJSON.string(id).serialized) is another node's id. Fix: give each its own, and never one that meant something else.")
+            }
+            if name == "Screen.Page", !at.isEmpty, parent != "Screen.Tab" {
+                fail("\(at)/component", "Screen.Page is a whole screen, so it holds the others. Fix: make it the root, or a tab's page.")
+            }
+            if name == "Heading", hasPageTitle, props["level"]?.number == 1 {
+                fail("\(at)/props/level", "The page's title is its one level 1 heading. Fix: use level 2 or 3.")
             }
             let part = part(name)
             if let part, let key = part.namedBy {
@@ -61,38 +68,29 @@ extension OuroScreenCatalog {
                 }
             }
             for key in part?.alsoSpoken ?? [] {
-                if let words = props[key]?.string, let fault = OuroAccessibleName.fault(words) {
-                    fail("\(at)/props/\(key)", "\(key) \(fault)")
+                if let words = props[key]?.string, let fault = OuroAccessibleName.fault(words) { fail("\(at)/props/\(key)", "\(key) \(fault)") }
+            }
+            for key in part?.colors ?? [] {
+                if let color = props[key]?.string, !OuroFillColors.isColor(color) {
+                    fail("\(at)/props/\(key)", "\(key) is \(A2UIJSON.string(color).serialized), which isn't a colour. Fix: # and six hex digits, such as #4eac63.")
                 }
             }
-            let childIDs = children.map { $0.object?["id"]?.string.map(bytes) }
+            // A child is in one place: a slot that names it, or the part's content.
             var placed = Set<[UInt8]>()
             for slot in part?.slots ?? [] {
-                let values = props[slot]?.array ?? props[slot].map { [$0] } ?? []
-                for value in values {
-                    guard let id = value.string else { continue }
-                    let idBytes = bytes(id)
-                    guard childIDs.contains(idBytes) else {
-                        fail("\(at)/props/\(slot)", "\(slot) names \(A2UIJSON.string(id).serialized), which isn't one of its children. Fix: put it in children, or leave it out here.")
-                        continue
+                let given = props[slot], there = "\(at)/props/\(slot)"
+                // The check above has said so when one isn't text.
+                for id in (given?.array ?? [given].compactMap(\.self)).compactMap(\.string) {
+                    let child = children.first { $0["id"]?.string.map(bytes) == bytes(id) }, name = A2UIJSON.string(id).serialized
+                    if child == nil {
+                        fail(there, "\(slot) names \(name), which isn't one of its children. Fix: put it in children, or leave it out here.")
+                    } else if placed.contains(bytes(id)) {
+                        fail(there, "\(slot) names \(name), which already has a place. Fix: name each child once.")
                     }
-                    if !placed.insert(idBytes).inserted {
-                        fail("\(at)/props/\(slot)", "\(slot) names \(A2UIJSON.string(id).serialized), which already has a place. Fix: name each child once.")
-                    }
-                    let child = children.first { $0.object?["id"]?.string.map(bytes) == idBytes }
+                    placed.insert(bytes(id))
                     if part?.showsOnly.contains(slot) == true, let used = child.flatMap(firstUsable) {
-                        fail("\(at)/props/\(slot)", "\(slot) only shows things, and \(A2UIJSON.string(used).serialized) is something a person uses. Fix: put it in another place.")
+                        fail(there, "\(slot) only shows things, and \(A2UIJSON.string(used).serialized) is something a person uses. Fix: put it in another place.")
                     }
-                    if part?.buttonsOnly.contains(slot) == true,
-                       child?.object?["component"]?.string != "Screen.Button" {
-                        fail("\(at)/props/\(slot)", "\(slot) holds only buttons, and \(A2UIJSON.string(id).serialized) isn't a Screen.Button. Fix: make it one, or put it in another place.")
-                    }
-                }
-            }
-            if part?.oneContent == true {
-                let rest = childIDs.filter { $0.map { !placed.contains($0) } ?? true }.count
-                if rest != 1 {
-                    fail("\(at)/children", "\(name) holds one child besides those \(part!.slots.joined(separator: " and ")) name, and this has \(rest). Fix: give it one, and name each of the others in its place.")
                 }
             }
             if let contentOnly = part?.contentOnly {
@@ -111,21 +109,17 @@ extension OuroScreenCatalog {
                     fail(there, "\(key) holds the same id twice. Fix: give each its own.")
                 }
             }
-            for (i, child) in children.enumerated() { visit(child, "\(at)/children/\(i)") }
+            for (i, child) in children.enumerated() { visit(child, "\(at)/children/\(i)", in: name) }
         }
-        visit(tree, "")
+        visit(tree, "", in: nil)
         return problems
     }
 
-    /// The first child that a person can use, if any. Core's `firstUsable`.
+    /// The id of the first node from here down that has events, or nil. Core's `firstUsable`.
     private func firstUsable(_ node: A2UIJSON) -> String? {
-        guard let object = node.object, object["id"]?.string != nil, let component = object["component"]?.string,
-              object["props"]?.isObject == true, let children = object["children"]?.array else { return nil }
-        if part(component)?.events.isEmpty == false { return object["id"]?.string }
-        for child in children {
-            if let found = firstUsable(child) { return found }
-        }
-        return nil
+        guard let id = node["id"]?.string, let name = node["component"]?.string, node["props"]?.object != nil, let children = node["children"]?.array else { return nil }
+        if part(name)?.events.isEmpty == false { return id }
+        return children.lazy.compactMap(firstUsable).first
     }
 }
 
@@ -164,6 +158,11 @@ extension OuroScreenCatalog {
         if !part.isTyping(event) {
             if node.props["disabled"] == .bool(true) { return no("/id", "\(quoted(id)) is disabled.") }
             if node.component == "Screen.Button", node.props["busy"] == .bool(true) { return no("/id", "\(quoted(id)) is busy.") }
+            if node.component == "Screen.Item", node.props["pressable"] != .bool(true) { return no("/id", "\(quoted(id)) isn't pressable.") }
+            if node.component == "Screen.Page", event == "refresh" {
+                if node.props["refreshable"] != .bool(true) { return no("/id", "\(quoted(id)) isn't refreshable.") }
+                if node.props["refreshing"] == .bool(true) { return no("/id", "\(quoted(id)) is refreshing.") }
+            }
             if let cover = topCover(tree), !path.contains(where: { bytes($0.id) == bytes(cover.id) }) { return no("/id", "\(quoted(id)) is behind \(quoted(cover.id)).") }
             let before = drawn.path(to: id)
             guard let last = before.last, bytes(last.component) == bytes(node.component) else { return no("/id", "\(quoted(id)) wasn't on the screen the person acted on.") }

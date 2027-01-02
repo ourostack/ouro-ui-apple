@@ -16,7 +16,7 @@ gallery's motion gate (hitch ratio, from `FrameProbe`).
 
 ```swift
 // Package.swift or Xcode: the UI test target depends on the OuroFeel product.
-.package(url: "https://github.com/ourostack/ouro-ui-apple", exact: "1.28.0")
+.package(url: "https://github.com/ourostack/ouro-ui-apple", exact: "1.30.1")
 ```
 
 ```swift
@@ -223,6 +223,9 @@ A layout that holds on one phone can break on the next, so an app's CI calls two
   real hinge. Its cover puts the clock and the tabs in a column at the side, so run `clearOfChrome` on every tab there.
   While it is open, swipe from `app.windows.firstMatch`: `app.swipeUp()` moved nothing in Housesitter's test, and the next
   tap was lost (#486).
+- When one app's tests take too long for one Mac, build them once and give each call some of them: both workflows take
+  `products-artifact`, the name of an artifact the same run already has. It holds `products.tar`, the `Products` folder that
+  `xcodebuild build-for-testing` made with the Xcode that will run it. Give each call its own `name`.
 
 ## Your intent is the unit
 
@@ -744,7 +747,7 @@ page) covers any of the content, and none sits under the status bar. The content
 by default, every static text and image on screen that is not chrome or inside it. Frames that overlap by a point or
 less do not count. Content may scroll under the status bar; only chrome must keep clear of it. Content outside the
 window is left to `insideWindow`, since a paginated book keeps its next column past the side on purpose. The status
-bar is read from the system only when it lies along the top of the app's window; when it is hidden (a reader with its
+bar is read from the system only when it lies along the top of the app's window or over an iPad's floating one; when it is hidden (a reader with its
 controls away) or reported in another orientation's coordinates, the report notes that chrome under it was not
 checked, and the rest is still judged. A chrome element not on screen could not be checked, so name only what shows
 in the poses you pass. A named piece of content or the `within` element is waited for, and fails as "never became
@@ -942,7 +945,8 @@ keep clear of the tabs while its colour runs under them, which no frame shows, s
 picture between the chrome and the screen's side: a flat colour that stops and another that starts is marked inference.
 With the keyboard up it reads that column only above the keyboard, whose keys would look like rows ending.
 A photo or a gradient there passes. A status area that is there but can't be placed is "could not check", which fails;
-hidden, it is a note.
+hidden, it is a note. An iPad app in a floating window is judged against the part of the status area that reaches over
+its window, and a window clear of it is a note (#891).
 
 On a Mac the system's own part is the window's close, minimize and zoom buttons. Nothing of the app's sits under them,
 in its toolbar or out of it, and a page may scroll under them only behind a toolbar. In a full-screen window, which hides
@@ -951,6 +955,26 @@ The Mac gallery runs it (`testContentKeepsClearOfTheWindowControls`).
 
 Name in `ignoring:` a control meant to float over what scrolls, such as a reader's glass buttons, and give it to
 `chromeFloats` instead.
+
+With the keyboard up, the whole of the Ouro HX text field you are typing in is above it: its box and its error or
+description, which the field's accessible frame leaves out. A field of your own is judged the same way once, while it has
+the focus, it draws an accessibility element the size of what it paints, identified `ouro.painted.field`. That form can't say that you
+scrolled the field away since you typed, so type before you look, or use the next one. If that element
+would get in the way of a press, make it one point and give it the value `ouro.painted.field x y width height`, in screen
+points. After them it can say where iOS told the app the keyboard starts, which can be above the keys a test can see (`-` when
+it doesn't know), then the top and height of the line with the caret and of the box, then where the room it can be shown in
+starts (a short scroll view may not come up to the bars), then `scrolled` once the person has scrolled since they typed.
+A field too tall for the room is judged by that line and as much under it as fits, and is "could
+not check" when it doesn't give one. So is a field that says nothing and ends just above the keyboard in a page that scrolls:
+an app's own, or an Ouro HX one in an app started with `activate()`, by a link or by a notification, which `launch()` alone
+tells to speak. A field that says nothing and is under the keys in a page that scrolls is "could not check" too, because you may
+have scrolled it there. On a page that doesn't scroll it is judged by its frame: covered, it fails, and just above the keys it
+passes, as a composer does. A search field or a web page's field just above the keys passes on any page. A floating keyboard
+over the field is "could not check": move the keyboard off it. Text of several lines that starts above the keys
+and runs on under them is "could not check", because nothing says which line you're on, and so is anything else that has the
+keyboard and isn't a field to a test. Name a field in `ignoring:` to leave it out. The fixture's
+`covered` page holds the bug (`testTheFieldYouTypeInIsAboveTheKeyboard`, from
+[#765](https://github.com/ourostack/ouro-ui-apple/issues/765)).
 
 While a panel that is meant to cover the page is up, name it in `on:`, here and in `wordsAreWhole`. What is on the panel is
 judged and the page behind it is not. A panel that isn't on screen is "could not check". Without `on:`, every control on
@@ -1295,14 +1319,14 @@ Poopalz's wheel was another one from one frame to the next in build 76 (2026-12-
 ```swift
 if let recorder = OuroFeel.injectedRecorderEnvironment { app.launchEnvironment.merge(recorder) { $1 } }
 app.launch()
-feel.expect(feel.picturesMoveOn())                                   // on every main screen: turns what can be turned
+feel.expect(feel.picturesMoveOn())                                   // on a screen with a wheel, a picker or pages: turns them
 feel.expect(feel.picturesMoveOn(takes: 3) { app.buttons["Next"].tap() })   // for a tap or a swipe that changes a picture
 ```
 
 The first asks nothing about the screen. The recorder inside the app turns every wheel, picker and set of pages one step on and one back, as
 VoiceOver does, up to six of them, so a custom control needs its `accessibilityAdjustableAction` and an
 `accessibilityValue`, which VoiceOver needs too: one already at its end is turned back and on again, but with no value nobody can tell, and it is left a step back. The system's slider is left out, since
-what it changes goes with the finger. A slider you drew yourself is turned, and a step of it can read as a cut. With nothing to turn it passes and says so. The second is for a change you start another way, on a page that stays open.
+what it changes goes with the finger. A slider you drew yourself is turned, and a step of it can read as a cut. With nothing to turn it passes and says so, which tells you nothing about the screen. The second is for a change you start another way, on a page that stays open: a tap that opens another page is let through. Check that the tap did its job too, since anything else that changes on screen can count as the change.
 
 Meanwhile the recorder takes a small picture of the screen for each frame it can. A cut is a solid part of the screen, 80 by 80 points or more,
 that held one picture for 0.1 s, held another in the very next picture taken, and kept it. These change at once and pass:
@@ -1315,7 +1339,7 @@ that held one picture for 0.1 s, held another in the very next picture taken, an
 - what goes on changing: a picture you press dims at once, then fades into the next;
 - the edge of something on its way across, since the frames close by uncover what touches it.
 
-It can't tell a cut from a quick movement when the app drew nothing for over 0.075 s across the change, or 0.12 s just before or after it, or when the film had only just begun, since something could have been halfway through a fade. It turns things again, three times in all, or
+It can't tell a cut from a quick movement when the app drew nothing for over 0.075 s across the change, or 0.12 s just before or after it, or when the film had only just begun, since something could have been halfway through a fade. Nor when the whole page moved in the film, as when the keyboard was still leaving as it began. It turns things again, three times in all, or
 repeats your step as often as `takes` says (once, unless you know it can be done over). Then it notes that it couldn't tell and passes: a busy Mac is never called a cut. The note and the measure `too slow to tell` say so. With Reduce
 Motion on everything passes. The first four cuts are saved as two pictures side by side, with the whole film.
 
@@ -1334,12 +1358,14 @@ only a part of one changes.
 ### Motion: double-draw, jump after landing, chrome, snap, settle
 
 A film samples the elements you name (identifiers or labels) from accessibility snapshots for a number of seconds;
-every motion check reads the same film.
+every motion check reads the same film. The simulator can report a place a spring skipped once more, for one frame, as it
+comes to rest: `jumps`, `flickers` and `settles` leave that frame out when the film shows the skip within the second before
+and the element still for 0.1 s after.
 
 ```swift
 let film = feel.film(["cook.cover", "Pancakes", "bar.full", "bar.compact"], for: 4)
 feel.expect(film.snaps(of: "cook.cover"))
-feel.expect(film.jumps(of: "cook.cover"))                 // > 2 pt after 0.3 s at rest
+feel.expect(film.jumps(of: "cook.cover"))                 // > 2 pt after 0.3 s at rest, late frames aside
 feel.expect(film.doubleDraws(of: ["Pancakes"]))         // samples at most 0.5 s apart (maxGap:)
 feel.expect(film.chrome(from: "bar.full", to: "bar.compact"))
 feel.expect(film.settles("cook.cover", within: 1.0))
@@ -1420,7 +1446,7 @@ feel.expect(feel.keepsMoving("drawer", whenPressing: "drawer.close") { app.butto
 
 The recorder presses the control itself as soon as the movement is under way, so a slow test runner can't press too late. The check fails when a frame moves the thing further than its speed that way explains (it allows half as far again, over one more frame, and 8 pt), and when it goes on the same way but nearly stops first. A film in which the app froze or nothing could be interrupted is taken again, up to five times, and then says it could not be checked. It follows the layer that draws the element, so it sees SwiftUI's offsets and transitions too.
 
-Call it for each movement a person can change their mind about: a drawer, a panel, a keyboard, a page that slides in. It doesn't see a finger catching something mid-flight, and it judges only the place, not the speed, of a movement that turns back, because a spring sheds its speed within three frames. It misses a jump split evenly over two frames, and a quick movement that snaps ahead to where it was already going, or shows it for one frame, can pass. So can one frame back where it was when it was interrupted, which a busy simulator draws by itself, and one frame up to 16 pt back as it comes to rest, which the simulator reports without showing it. Something that disappears the moment it is interrupted, or snaps after it has come to rest, reads as could not be checked: look at it yourself, because that can be a real snap. The fixture's `interruption` page has the bugs. Usual causes: a change made without an animation while another is running, `removeAllAnimations()` before a new one, and two halves of one change of which only one is animated.
+Call it for each movement a person can change their mind about: a drawer, a panel, a keyboard, a page that slides in. It doesn't see a finger catching something mid-flight, and it judges only the place, not the speed, of a movement that turns back, because a spring sheds its speed within three frames. It misses a jump split evenly over two frames, and a quick movement that snaps ahead to where it was already going, or shows it for one frame, can pass. So can one frame back where it was when it was interrupted, which a busy simulator draws by itself, and one frame up to 16 pt back as it comes to rest, which the simulator reports without showing it. Something drawn in one place for longer than 0.075 s, in five frames or more and none of them late, has stopped, so going on again, or snapping somewhere else, fails. A stop seen in fewer frames, as on a slow simulator, can pass. A snap drawn by a late frame, or something that disappears the moment it is interrupted, reads as could not be checked: look at it yourself, because that can be a real snap. The fixture's `interruption` page has the bugs. Usual causes: a change made without an animation while another is running, `removeAllAnimations()` before a new one, and two halves of one change of which only one is animated.
 
 Prior art: borrowed from [Smooth](https://github.com/fursonek/smooth)'s `interrupting_does_not_jump` test (the rule; no code), and beside Ouro UI for the web's `motionInterruption`, which measures a finger catching a drag as it settles.
 
@@ -1641,6 +1667,37 @@ run 1 is cold and the rest are reported apart as warm. `--udid` erases and reuse
 from those runs says `cold start (fresh simulator)` or `warm start`; a run the script did not start says the start is
 not labelled and should be treated as warm. Never pass `-retry-tests-on-failure`: a retry hides the failure Feel
 exists to find.
+
+## The shared report
+
+Core's [Ouro Feel spec](https://github.com/ourostack/ouro-ui-core/blob/main/standard/feel/feel.md) names scenarios, measures and launch marks once for every platform, so the same thing run on the web and on Apple can be read side by side. `FeelScenario` holds its ids, `FeelMessage.conversation(seed:count:first:)` makes the words the web driver's pages have, and `feel.report` writes `feel-report.json` in the spec's shape to `OURO_FEEL_REPORT_DIR`. It holds counts and timings, never what was on the page.
+
+**A cold launch.** Mark the stages in the app, with `OuroFeelRecorder` linked:
+
+```swift
+Shell().feelMark(.firstFrame).feelMark(.firstLayout)
+RecipeRow(recipe).feelMark(.firstRow)                       // on the first row a person can read
+FeelLaunch.mark(FeelMark(rawValue: "spoonjoy.signedIn"))    // your own, reported among the marks
+```
+
+Then time it, on a simulator (`.feelMark` is for iPhone and iPad apps):
+
+```swift
+let runs = (0..<3).map { _ in OuroFeel.launchRun(app) }
+let entry = OuroFeel(app).report(.launchCold, runs: runs, limits: ["launchToFirstRowMs": 1500])
+XCTAssertTrue(entry.pass, entry.text)
+```
+
+Times start at the kernel's record of the process's start. `launchToRowMs` starts when the test asked for the app. A time is judged on the median of at least 3 runs, and a count or a distance on every run. With no `limits` a launch only reports: the spec sets none. A run waits for `firstRow` and then until a second passes with no new mark. It reads none after that, so name any you make later (`launchRun(app, waitingFor: [.authReturn])`). When a mark never comes, or time runs out before that quiet second, the entry in the file says `settled: false`, and its `settleFailures` says for each such run whether marks were missing, and which, or its time ran out (`timeout`). Each mark is also a signpost in Instruments, in your app's subsystem and the category `feel`.
+
+**Older messages above a reader.** Film the list and every row, those that arrive too, then judge the row being read:
+
+```swift
+let film = feel.recordedFilm(["chat.list"] + ids) { app.buttons["Load older"].tap() }
+let entry = feel.report(.historyPrepend, component: "message-list", runs: [film.readersPlace(in: "chat.list", rows: Set(ids))])
+```
+
+`history-prepend` and `launch-cold` run today, in the fixture's `SharedScenarioTests`. The other ids are named for apps to report under. A measure the spec names and Apple can't take (`longestFrameMs`, `forcedLayouts`, `firstRowMs`) is in the report with why.
 
 ## Reading a report
 

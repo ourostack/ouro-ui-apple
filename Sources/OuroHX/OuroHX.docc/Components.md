@@ -73,6 +73,7 @@ struct SettingsScreen: View {
 | `Skeleton` | ``OuroSkeleton`` | The outline of what is loading, in its place: `rect`, `text` (lines, the last shorter), `circle`, `row` (an ``OuroItem``'s height) or `card`. Holds still for a second, then breathes; still under Reduce Motion. VoiceOver hears one "Loading". |
 | `Spinner` | ``OuroSpinner`` | The system's activity indicator at web's sizes (16, 20, 32 points), named by what it waits for. |
 | `Progress` | ``OuroProgress`` | How far along some work is: a label, a value from `min` to `max` (`nil` while unknown, which slides, or pulses under Reduce Motion), `showValue`, a tone. VoiceOver hears the label and the percentage. |
+| `Page` | ``OuroPage`` | A whole page: a bar with its title, and what it holds, which scrolls. `fill` colours the bar, with black or white words, whichever reads better. `inset` gives margins and gaps; `edge` lets rows run from side to side. With `onRefresh`, a pull, Command-R, the action VoiceOver offers, and a button where there is a pointer ask once until it has returned. Rows that come in above leave what someone reads where it is. It brings the bar and the scrolling, so give it no `NavigationStack` or `ScrollView` of your own. |
 | `PageHeader` | ``OuroPageHeader`` | The top of a page or a section: its title (a heading, level 1 or 2), an `eyebrow` above it, a `description` under it, more under that (badges, a byline), the page's actions beside it where they fit and under it where they don't, a picture above, and an optional `divider`. `md` or `lg`. |
 | `Empty` | ``OuroEmptyState`` | What a list or page shows when it has nothing in it. |
 | `Alert` | ``OuroBanner`` | An inline message in the page. On Apple an "alert" is SwiftUI's modal `.alert`, so it is a banner here. |
@@ -107,7 +108,7 @@ These are the claims in ouro-ui-core's [`standard/hx/components.md`](https://git
 - **A toast with an action waits** (`toast.action-stays`): it stays until dismissed unless you give it a duration.
   Any toast's countdown waits while VoiceOver, Switch Control or a pointer is on it, and starts over when they leave.
   Up to three toasts show at once, one at the accessibility text sizes, so a stack never hides the screen. Toasts
-  show above an open `.ouroSheet`, and one sent with the id of a toast already showing replaces it as a new
+  show on an open `.ouroSheet`, in room it leaves for them so they cover nothing in it, and one sent with the id of a toast already showing replaces it as a new
   showing: VoiceOver hears it and its countdown starts over.
 - **A banner speaks once** when it arrives, and again only when its words change, not each time it scrolls back
   into view.
@@ -149,7 +150,8 @@ What the components don't do for you, and how to match them:
   ```
 - **A sheet with a field.** At the accessibility sizes the whole sheet scrolls, title and actions too; while the
   keyboard is up, the field being typed in stays in view wherever it sits, and the actions under it when they fit,
-  never cut by the keyboard's edge; once someone scrolls, it stays where they put it. Below those sizes the title and
+  never cut by the keyboard's edge. In a note taller than the sheet, the line being typed stays in view. Once someone
+  scrolls, the sheet stays where they put it, until they type in a note again. Below those sizes the title and
   actions stay put above the keyboard and the body scrolls between them. The gallery checks this for a fitted
   sheet and for one at the `.large` detent. Use `TextField(_:text:prompt:axis: .vertical)` so long
   words wrap instead of running out of the field.
@@ -218,6 +220,7 @@ Radii elsewhere come from the theme (``OuroTheme/radius(_:)``).
 - ``OuroAvatar``: web's `Avatar` (its sizes, shapes, presence glyphs and hue hash), and the avatars and thumbnails Spoonjoy draws by hand (`ChefAvatar`, `ProfileAvatar`, `RecipeInitialTile` and five more).
 - ``OuroTextField``: web's `TextField`, and the fields Spoonjoy (`EditorField`, `SignInFieldStyle`, `SearchFieldChrome` and three more), Gatefold (`PasswordField`) and Ouro MD (`FindBar`) draw by hand. The password's show button and the 3:1 edge come from Gatefold's `PasswordField` and web's `TextField`.
 - ``OuroSkeleton``, ``OuroSpinner`` and ``OuroProgress``: web's `Skeleton`, `Spinner` and `Progress`, and the loading states and bars Spoonjoy (`KitchenTableLoadingStateView`, `ArrivingFromLoading`, `CookingNowProgressRule`, `JourneyStillProgressViewStyle`), Gatefold (`OpeningPlaceholder`) and Ouro MD (`UpdateProgressView`) draw by hand.
+- ``OuroPage``: web's `Page`.
 - ``OuroPageHeader``: web's `PageHeader`, and the headers Spoonjoy draws by hand (`KitchenMasthead`, `KitchenSectionHeader`, `KitchenTableHeader`, `KitchenEyebrowTracking` and three more).
 - ``OuroItem``: web's `Item`, and the rows Spoonjoy (`RecipeIndexRow`, `ShoppingReceiptRow`, `SettingsRowLabel` and nine more) and Gatefold (`SettingRow`, `PressedRow`, `StillRow` and two more) draw by hand.
 - ``OuroSeparator`` and ``OuroDescriptionList``: web's `Separator` and `DescriptionList`, Spoonjoy's `RecipeIndexRowSeparator` and `NotificationDiagnosticsDisclosure`, and the private views `OuroA2UI` drew A2UI's `Separator` and `DescriptionList` with; it draws them with these now.
@@ -395,6 +398,13 @@ Radii elsewhere come from the theme (``OuroTheme/radius(_:)``).
 ### Pushed page
 
 - ``OuroPushedPage``
+
+### Page
+
+- ``OuroPage``
+- ``OuroPageLayout``
+- ``OuroPagePalette``
+- ``OuroPageMetrics``
 
 ### Page header
 

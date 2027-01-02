@@ -171,6 +171,23 @@ import Testing
         }
     }
 
+    /// Content under a row's words: badges, and a card with a button, beside an action level with the title.
+    @Test(arguments: Mode.allCases) func itemContent(_ mode: Mode) throws {
+        try check("itemContent", mode) {
+            OuroItemGroup("Today") {
+                OuroItem("Lentil soup", description: "30 minutes", systemImage: "leaf", onPress: {}) {
+                    HStack(spacing: 8) { OuroBadge("Vegan"); OuroBadge("One pot") }
+                } actions: {
+                    OuroButton("Cook", variant: .outline, size: .sm) {}
+                }
+                OuroItem("Maya", description: "6 minutes ago", mediaSize: .icon) { Text("🐸") } content: {
+                    OuroCard(size: .sm) { Text("Best soup this week.") }
+                    OuroButton("Like", variant: .soft, size: .sm) {}
+                } actions: { EmptyView() }
+            }
+        }
+    }
+
     /// Every size, every presence, the three shapes and colours, and one loading.
     @Test(arguments: Mode.allCases) func avatar(_ mode: Mode) throws {
         try check("avatar", mode) {

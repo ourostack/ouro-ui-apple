@@ -12,10 +12,12 @@ proof-<suite>-<key>. A later run with the same key skips that suite and links th
 new proof, so nothing goes more than MAX_HOURS without a real test, and a new runner image is met within that time.
 
 Every tracked file is an input unless it is named below, or is a package target the suite doesn't link, read from Package.swift
-and the suite's project.yml. So a new file counts until someone says it doesn't. If GitHub can't answer, the suite runs.
+and the suite's project.yml. So a new file counts until someone says it doesn't. Code inside `#if os(macOS)` is left out of a
+file that counts, because no simulator's build compiles it. If GitHub can't answer, the suite runs.
 """
 import datetime
 import fnmatch
+import functools
 import hashlib
 import json
 import os
@@ -53,7 +55,7 @@ SUITES = {
     "phones": {"project": "Examples/OuroTwoPhonesFixture/project.yml", "targets": [], "jobs": ["two-phones"],
                "workflows": ["two-phones.yml"]},
     "xray": {"project": "Templates/XrayProbe/project.yml", "also": ["Examples/OuroAXXrayFixture/"], "targets": ["ouro-ax-xray"],
-             "jobs": ["xray"], "workflows": [],
+             "jobs": ["xray"], "workflows": [], "mac": True,  # It tests a Mac app too, so it reads the Mac's code.
              "unused": ["scripts/ui-shards.py", "scripts/two-phones.py", "scripts/ci-requeue-plan.py", "scripts/gallery-captures.sh",
                         "scripts/ouro-feel-cold.sh"]},
     # Its app, its tests and its scripts all come from the newest release, as for an app on it (#616). So of this commit it reads only
@@ -65,7 +67,7 @@ SUITES = {
 # test other scripts, release, or report. A suite's own folder is an input whatever this says.
 NOT_INPUTS = ["*.md", "docs/*", "Tests/*", ".agents/*", ".github/ISSUE_TEMPLATE/*", "core-provenance.json", "upstream-sources.lock.json", "LICENSE",
               ".gitignore", "scripts/test-*", "scripts/feel-*", "scripts/next-release.py", "scripts/release-gate.sh",
-              "scripts/last-finished-main.sh", "scripts/check-*", "scripts/api-break.sh", "scripts/docc.sh", "scripts/readme-app.sh",
+              "scripts/last-finished-main.sh", "scripts/check-*", "scripts/api-break.sh", "scripts/api-calls/*", "scripts/docc.sh", "scripts/readme-app.sh",
               "scripts/ios27-claims.sh", "scripts/tested-packages.sh", "scripts/voiceover-pass/*", "scripts/ci-proof.py",
               "scripts/copilot-branch-ci.py", "scripts/swift-test.sh"]
 # Folders with one suite's files each, so the others don't read them.
@@ -164,11 +166,67 @@ def reads(suite, ref, files):
     return sorted(inputs(suite, files, git("show", f"{ref}:Package.swift"), git("show", f"{ref}:{project}") if project else ""))
 
 
+def without_mac(text):
+    """Swift text without what stands in its `#if os(macOS)` and `#elseif os(macOS)` branches, and that part. What this can't
+    follow stays in the first."""
+    kept, mac, stack, quoted = [], [], [], False
+    for line in text.splitlines():
+        directive = re.match(r"\s*#(if|elseif|else|endif)\b\s*(.*?)\s*(?://.*)?$", line)
+        # A directive in a string or a block comment is words.
+        if "/*" in line or "*/" in line or directive and quoted:
+            return text, ""
+        if line.count('"""') % 2:
+            quoted = not quoted
+        word = directive and directive[1]
+        if word == "if":
+            stack.append(directive[2] == "os(macOS)")
+        elif word and not stack:
+            return text, ""
+        elif word in ("elseif", "else"):
+            stack[-1] = directive[2] == "os(macOS)" and word == "elseif"
+        elif word == "endif":
+            stack.pop()
+        # A branch's own directive is read by every build, unless it stands inside another branch for the Mac.
+        (mac if any(stack[:-1] if word in ("if", "elseif", "else") else stack) else kept).append(line)
+    return (text, "") if stack or quoted else ("\n".join(kept), "\n".join(mac))
+
+
+@functools.lru_cache(maxsize=None)
+def halves(blob):
+    """The hashes of what a simulator's build and only a Mac's build read of a Swift file, or None when that's the whole file."""
+    try:
+        kept, mac = without_mac(git("cat-file", "blob", blob))
+    except (subprocess.CalledProcessError, UnicodeDecodeError):
+        return None
+    return tuple(hashlib.sha256(part.encode()).hexdigest() for part in (kept, mac)) if mac else None
+
+
+def on_the_mac(suite, package):
+    """The package's targets a suite builds for the Mac it runs on: its own tools, and what runs during a build."""
+    if SUITES[suite].get("mac"):
+        return linked_names(package)
+    tools = [re.search(r'name:\s*"([^"]+)"', call).group(1) for call in calls(re.sub(r"(?m)^\s*//.*$", "", package), "plugin")]
+    return linked(package, tools + SUITES[suite].get("targets", []))
+
+
+def split(suite, ref, files):
+    """What a suite's key is made from, as {path: its mode and hash}, and the parts of those files that only a Mac's build reads."""
+    whole = on_the_mac(suite, git("show", f"{ref}:Package.swift"))
+    own, mac = {}, {}
+    for path in reads(suite, ref, files):
+        swift = path.startswith("Sources/") and path.endswith(".swift") and path.split("/")[1] not in whole
+        parts = halves(files[path].split()[-1]) if swift else None
+        own[path] = f"{files[path].split()[0]} {parts[0]}" if parts else files[path]
+        if parts:
+            mac[path] = parts[1]
+    return own, mac
+
+
 def key(suite, ref, files=None, release=None):
     files = files or tree(ref)
     ci = jobs(git("show", f"{ref}:{WORKFLOW}"))
     parts = [suite, json.dumps(SHARDS.get(suite)), ci[""], ci["proof"], *(ci[name] for name in SUITES[suite]["jobs"])]
-    parts += [f"{path} {files[path]}" for path in reads(suite, ref, files)]
+    parts += [f"{path} {about}" for path, about in split(suite, ref, files)[0].items()]
     if SUITES[suite].get("release"):
         parts.append(release or f"{newest_release()} {git('rev-parse', newest_release() + '^{commit}').strip()}")
     return hashlib.sha256("\0".join(parts).encode()).hexdigest()[:32]
@@ -344,6 +402,28 @@ def selftest():
                         (next(p for p in files if p.startswith("Sources/OuroIdeasService/")), False)]:
         assert (key("gallery-iPad", "HEAD", {**files, path: "100644 blob changed"}) != before) == moves, path
 
+    # What only a Mac compiles isn't an input of a suite on a simulator (ourostack/ouro-ui-apple#971 held six phones' jobs for it).
+    swift = "import SwiftUI\n#if os(macOS) // menus\n#if DEBUG\nlet a = 1\n#else\nlet b = 2\n#endif\n#else\nlet c = 3\n#endif\nlet d = 4"
+    assert without_mac(swift) == ("import SwiftUI\n#if os(macOS) // menus\n#else\nlet c = 3\n#endif\nlet d = 4", "#if DEBUG\nlet a = 1\n#else\nlet b = 2\n#endif")
+    assert without_mac("#if os(iOS)\nx\n#elseif os(macOS)\ny\n#else\nz\n#endif") == ("#if os(iOS)\nx\n#elseif os(macOS)\n#else\nz\n#endif", "y")
+    for whole in ("#if !os(macOS)\nx\n#else\ny\n#endif", "#if os(iOS) || os(macOS)\nx\n#endif", "#if os(macOS) && DEBUG\nx\n#endif", "#if os(macOS)\nx", "#endif\n#if os(macOS)\nx\n#endif",
+                  'let s = """\n#if os(macOS)\nx\n#endif\n"""', "/*\n#if os(macOS)\n*/\nx\n#endif"):
+        assert without_mac(whole) == (whole, ""), whole
+    path = "Sources/OuroHX/Components/OuroSelect.swift"
+    text = git("show", f"HEAD:{path}")
+    block = re.search(r"(?m)^#if os\(macOS\)\n", text)
+    assert block, f"{path} has no code for the Mac alone any more: name another file here"
+    def with_text(new):
+        blob = subprocess.run(["git", "hash-object", "-w", "--stdin"], input=new, check=True, capture_output=True, text=True).stdout.strip()
+        return {**files, path: f"100644 blob {blob}"}
+    for_mac, for_all = with_text(text[:block.end()] + "// changed\n" + text[block.end():]), with_text("// changed\n" + text)
+    for suite in ("gallery-iPhone", "motion", "duo", "feel", "phones"):
+        assert key(suite, "HEAD", for_mac) == key(suite, "HEAD") != key(suite, "HEAD", for_all), suite
+    assert split("gallery-iPhone", "HEAD", for_mac)[1] != split("gallery-iPhone", "HEAD", files)[1] == split("gallery-iPhone", "HEAD", for_all)[1]
+    package = git("show", "HEAD:Package.swift")
+    assert "OuroDeviceHub" in on_the_mac("duo", package) and "OuroAXSkillsLint" in on_the_mac("gallery-iPhone", package)
+    assert "OuroHX" not in on_the_mac("duo", package) and "OuroAX" in on_the_mac("xray", package)
+
     # A new release is a new key for the suite that runs its scripts, and for no other. Made-up ones: this job's checkout has no tags.
     assert key("feel-phones", "HEAD", release="v2.0.0 a") != key("feel-phones", "HEAD", release="v2.0.0 b")
     assert key("feel", "HEAD", release="v2.0.0 a") == key("feel", "HEAD", release="v2.0.0 b")
@@ -462,6 +542,8 @@ def main(args):
         core = vendored(changed, text(before()), text("HEAD")) if event == "pull_request" else set()
         now = datetime.datetime.now(datetime.timezone.utc)
         fresh = "a rerun tests again" if os.environ.get("GITHUB_RUN_ATTEMPT", "1") != "1" else os.environ.get("FRESH", "")
+        # The gallery's build for the Mac comes with its iPhone suite. A change to what only the Mac reads can skip that one.
+        mac = lambda ref: split("gallery-iPhone", ref, tree(ref))[1]
         planned = plan(event, fresh, keys, base, lambda name: proof(name, now), only, changed, core)
         check_breaks(planned, os.environ.get("BREAKS", ""))
         with open(os.environ.get("GITHUB_STEP_SUMMARY") or os.devnull, "a") as summary:
@@ -469,7 +551,8 @@ def main(args):
             for suite, (does, why) in planned.items():
                 summary.write(f"| {suite} | {'no' if not does else 'yes' if does is True else ', '.join(does)} | {why} |\n")
                 print(f"{suite}: {'runs' if does else 'skipped'}, {why}", file=sys.stderr)
-        print("\n".join(outputs(planned, keys, only, event, core) + [f"release={newest_release()}"]))
+        mac_gallery = bool(event == "workflow_dispatch" and not planned["gallery-iPhone"][0] and mac(before()) != mac("HEAD"))
+        print("\n".join(outputs(planned, keys, only, event, core) + [f"release={newest_release()}", f"mac-gallery={json.dumps(mac_gallery)}"]))
     elif args == ["passed"]:
         found = passed(json.loads(os.environ["NEEDS"]), json.loads(os.environ["KEYS"]))
         print("\n".join(f"{suite}={name}" for suite, name in found.items()))

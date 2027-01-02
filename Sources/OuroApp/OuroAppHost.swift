@@ -3,6 +3,7 @@ import Network
 import Observation
 import OSLog
 import OuroA2UI
+import OuroHX
 import SwiftUI
 import Synchronization
 #if canImport(UIKit)
@@ -38,6 +39,8 @@ public final class OuroAppHost {
     private(set) var focus: OuroAppFocus?
     private(set) var refusals: [String: Int] = [:]
 
+    let answers = OuroScreenAnswers()
+
     private let engine: OuroAppEngine
     private let watching: OuroAppWatching
     private var isOpen = false
@@ -50,7 +53,8 @@ public final class OuroAppHost {
                 report: @escaping @Sendable (String) -> Void = { _ in }, brain: @escaping @Sendable (OuroAppMessage) async -> OuroAppReply) {
         let relay = OuroAppRelay()
         let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "OuroApp", category: "OuroApp")
-        engine = OuroAppEngine(store: store, jobs: jobs, rules: rules, device: Self.deviceNow(), show: { shown in
+        engine = OuroAppEngine(store: store, jobs: jobs, rules: rules, device: Self.deviceNow(), calendar: OuroAppWatching.calendar,
+                               awaitsHinge: OuroHingeReading.isExpected, show: { shown in
             // The main queue keeps their order.
             DispatchQueue.main.async { MainActor.assumeIsolated { relay.host?.take(shown) } }
         }, report: { words in
@@ -63,7 +67,10 @@ public final class OuroAppHost {
 
     // The engine closes in good order and keeps itself until its last save has landed. Until then it still has to hear that the app
     // goes to the background or ends.
-    deinit { engine.close { [watching] in _ = watching } }
+    deinit {
+        engine.close { [watching] in _ = watching }
+        answers.settleAll()
+    }
 
     /// Opens the host where no screen shows, as for work the system wakes the app for. Leave that work with ``OuroAppStore/leaveErrand(_:)``
     /// first. In the background it returns once the system has been asked for time.
@@ -90,7 +97,8 @@ public final class OuroAppHost {
     /// ``OuroAppMessage/Content/errand(id:_:)``. For a push that must arrive, call ``OuroAppStore/leaveErrand(_:)`` instead: that one stays
     /// until the shared code says it's done.
     public func push(_ payload: OuroAppValue) {
-        open(inBackground: true)
+        // A push that a person taps opens the app in front, where a foldable's start waits for its hinge.
+        open(inBackground: !OuroHingeReading.isExpected || Self.isInBackground)
         engine.push(payload)
     }
 
@@ -105,15 +113,21 @@ public final class OuroAppHost {
     }
 
     func appeared() {
-        // SwiftUI's scene phase says "background" in a window that isn't a SwiftUI scene's.
-        #if canImport(UIKit)
-        let inBackground = UIApplication.shared.applicationState == .background
-        #else
-        let inBackground = false
-        #endif
+        let inBackground = Self.isInBackground
         open(inBackground: inBackground)
         if !inBackground { engine.comeToFront() }
     }
+
+    // SwiftUI's scene phase says "background" in a window that isn't a SwiftUI scene's.
+    private static var isInBackground: Bool {
+        #if canImport(UIKit)
+        UIApplication.shared.applicationState == .background
+        #else
+        false
+        #endif
+    }
+
+    func hingeIs(_ hinge: OuroHinge) { engine.hingeIs(shut: hinge == .none ? nil : hinge == .closed) }
 
     func update(textSize: Double, reducedMotion: Bool) {
         engine.update {
@@ -131,16 +145,22 @@ public final class OuroAppHost {
             refusals = refusals.filter { tree.holds($0.key) }
         case .focus(let id): focus = OuroAppFocus(id: id, turn: (focus?.turn ?? 0) + 1)
         case .say(let words): AccessibilityNotification.Announcement(words).post()
-        case .refused(let id): refusals[id, default: 0] += 1
+        case .refused(let id):
+            refusals[id, default: 0] += 1
+            answers.settle(id)
+        case .answered(let id): answers.settle(id)
         case .fallback(let reason):
             fallback = reason
             canCarryOn = false
+            answers.settleAll()
         case .offerTakeover: canCarryOn = true
         }
     }
 
     private static func deviceNow() -> OuroAppMessage.Device {
-        OuroAppMessage.Device(timeZone: TimeZone.current.identifier, language: OuroAppWatching.language, isOnline: true, textSize: 1, reducedMotion: false)
+        let (zone, firstDayOfWeek) = OuroAppWatching.calendar(around: Int64(Date().timeIntervalSince1970 * 1000))
+        return OuroAppMessage.Device(timeZone: zone, firstDayOfWeek: firstDayOfWeek, language: OuroAppWatching.language, isOnline: true,
+                                     textSize: 1, reducedMotion: false)
     }
 }
 
@@ -156,11 +176,18 @@ private final class OuroAppRelay {
 }
 
 /// Tells the engine what the system says about the app and the device. It stops when the host goes.
-private final class OuroAppWatching: Sendable {
+final class OuroAppWatching: Sendable {
     private let tokens = Mutex<[OuroAppToken]>([])
     private let network = NWPathMonitor()
 
     static var language: String { Locale.preferredLanguages.first ?? "en" }
+
+    @Sendable static func calendar(around now: Int64) -> (zone: OuroAppTimeZone, firstDayOfWeek: Int) {
+        (OuroAppTimeZone(.current, around: now), firstDayOfWeek(of: .current))
+    }
+
+    /// Apple counts from Sunday, which is 1. Core counts from Monday.
+    static func firstDayOfWeek(of calendar: Calendar) -> Int { (calendar.firstWeekday + 5) % 7 + 1 }
 
     init(_ engine: OuroAppEngine) {
         func on(_ name: Notification.Name, _ work: @escaping @Sendable (OuroAppEngine) -> Void) {
@@ -170,8 +197,12 @@ private final class OuroAppWatching: Sendable {
             let kept = OuroAppToken(token)
             tokens.withLock { $0.append(kept) }
         }
-        on(.NSSystemTimeZoneDidChange) { $0.update { $0.timeZone = TimeZone.current.identifier } }
-        on(NSLocale.currentLocaleDidChangeNotification) { $0.update { $0.language = OuroAppWatching.language } }
+        on(.NSSystemTimeZoneDidChange) { $0.lookAtCalendar() }
+        on(.NSSystemClockDidChange) { $0.lookAtCalendar() }
+        on(NSLocale.currentLocaleDidChangeNotification) {
+            $0.lookAtCalendar()
+            $0.update { $0.language = OuroAppWatching.language }
+        }
         #if canImport(UIKit)
         on(UIApplication.didEnterBackgroundNotification) { $0.goToBack() }
         on(UIApplication.willEnterForegroundNotification) { $0.comeToFront() }

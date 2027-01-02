@@ -273,8 +273,6 @@ extension OuroFeel {
         return (field, value == seen.placeholderValue ? "" : value, seen.identifier.isEmpty ? seen.label : seen.identifier)
     }
 
-    private static let fieldTypes: [XCUIElement.ElementType] = [.textField, .secureTextField, .searchField, .textView]
-
     private func matching(_ name: String?, _ more: String) -> XCUIElementQuery {
         let kinds = "elementType IN {\(Self.fieldTypes.map { String($0.rawValue) }.joined(separator: ", "))}" + more
         let fields = app.descendants(matching: .any)

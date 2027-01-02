@@ -296,9 +296,47 @@ struct FeelInterruptionTests {
         let kept = places.indices.filter { $0 < 11 || $0 % 5 == 0 }
         let sparse = film(kept.map { places[$0] }, times: kept.map { Double($0) / 60 }).keepsMoving("card")
         #expect(sparse.passed, "\(sparse.text)")
-        // Frozen on screen for longer than a movement can be judged across: not a pass, and not a jump either.
-        let frozen = film(going + Array(repeating: 83, count: 14) + (15...30).map { 83 + Double($0) * 7 }).keepsMoving("card")
+        // Nothing drawn for longer than a movement can be judged across: not a pass, and not a jump either.
+        let late = places.indices.filter { $0 < 10 || $0 > 23 }
+        let frozen = film(late.map { places[$0] }, times: late.map { Double($0) / 60 }).keepsMoving("card")
         #expect(!frozen.passed && frozen.detections.isEmpty, "\(frozen.text)")
+    }
+
+    /// Going 7 pt a frame, interrupted after four steps, then these: how long each took, and how far it went.
+    private func after(_ steps: [(took: Double, by: Double)]) -> FeelResult {
+        var places = [0.0], times = [0.0]
+        for step in Array(repeating: (took: 1.0 / 60, by: 7.0), count: 4) + steps {
+            places.append(places[places.count - 1] + step.by)
+            times.append(times[times.count - 1] + step.took)
+        }
+        return film(places, interruptedAt: 4, times: times).keepsMoving("card")
+    }
+
+    /// It stands still for 0.15 s with every frame drawn. A late frame before or after it doesn't hide that (#892).
+    @Test func aStopWithItsFramesDrawnIsCaughtWhereverAFrameIsLate() {
+        let frame = 1.0 / 60
+        let stop = Array(repeating: (took: frame, by: 0.0), count: 9), on = Array(repeating: (took: frame, by: 7.0), count: 10)
+        let late = [(took: 0.06, by: 25.0)], frozen = [(took: 0.2, by: 84.0)]
+        for steps in [stop + on, stop + on[..<4] + late + on, late + stop + on, stop + on[..<4] + frozen + on] {
+            let result = after(steps)
+            #expect(result.detections.contains { $0.what.contains("lost its speed") }, "\(result.text)")
+        }
+    }
+
+    /// It stands still with every frame drawn, then is somewhere else a frame later (#892).
+    @Test(arguments: [5, 6, 9, 13]) func aStopWithItsFramesDrawnDoesNotExcuseAJump(frames: Int) {
+        let frame = 1.0 / 60, on = Array(repeating: (took: frame, by: 7.0), count: 10)
+        let jumped = after(Array(repeating: (took: frame, by: 0.0), count: frames) + [(took: frame, by: 60)] + on)
+        #expect(jumped.detections.first?.what.contains("jumped 60") == true, "\(jumped.text)")
+        // As far as it would have gone meanwhile, it still stopped.
+        let caughtUp = after(Array(repeating: (took: frame, by: 0.0), count: frames) + [(took: frame, by: 28)] + on)
+        #expect(!caughtUp.detections.isEmpty, "\(caughtUp.text)")
+        // The same place and the same time with nothing drawn is no fault.
+        let frozen = after([(took: Double(frames + 1) * frame, by: 60)] + on)
+        #expect(frozen.detections.isEmpty, "\(frozen.text)")
+        // Nor is turning back while a late frame after the stop drew nothing, but it can't pass either.
+        let turned = after(Array(repeating: (took: frame, by: 0.0), count: frames) + [(took: 0.06, by: -20)])
+        #expect(!turned.passed && turned.detections.isEmpty, "\(turned.text)")
     }
 
     /// Read off Drift with the Mac at a load of 780: the app draws nothing for a while, once more where it was, then where
@@ -310,6 +348,18 @@ struct FeelInterruptionTests {
         #expect(short.passed, "\(short.text)")
         let long = film([526.0, 444.0, 427.8, 418.2, 411.7, 527.3], interruptedAt: 3, times: [1.476, 1.500, 1.517, 1.533, 1.932, 1.950]).keepsMoving("card")
         #expect(!long.passed && long.detections.isEmpty, "\(long.text)")
+    }
+
+    /// Read off Poopalz on CI: a loo going up on one spring, on a machine that drew late, then on time, in turn. What a late
+    /// frame drew was some time old, so the movement seemed to slow down, and the next frame seemed too far.
+    @Test func catchingUpAfterALateFrameIsNotAJump() {
+        let places = [1694, 1662.9, 1482.2, 1196.3, 891.2, 861.8, 796.6, 782.8, 754.1, 742.5, 735.8, 727.8, 724.6, 723.3, 720.5, 719.8, 719]
+        let times = [1.867, 1.915, 1.982, 2.100, 2.117, 2.183, 2.200, 2.260, 2.300, 2.336, 2.400, 2.442, 2.467, 2.572, 2.633, 2.650, 2.833]
+        let late = film(places, interruptedAt: 2, times: times).keepsMoving("card")
+        #expect(!late.passed && late.detections.isEmpty, "\(late.text)")
+        // Further than even its speed before the late frame explains is a jump.
+        let jumped = places.enumerated().map { $0.offset < 6 ? $0.element : $0.element - 596.6 }
+        #expect(film(jumped, interruptedAt: 2, times: times).keepsMoving("card").detections.count == 1)
     }
 
     @Test func whatWasNotSeenNeverPasses() {
@@ -350,5 +400,45 @@ struct FeelInterruptionTests {
             #expect(!film.indices.contains { FeelFilm.isUnderWay(Array(film[...$0])) })
         }
         #expect(!FeelFilm.isUnderWay([0, 10, 20].enumerated().map { (t: Double($0.offset) / 60, frame: at($0.element)) }))
+    }
+
+    /// Two drawer films read off CI's simulators as they settle, up to the frame that read a place the movement had skipped.
+    private static let settling: [(way: [Double], late: Double)] = [
+        ([32.86, 30.08, 25.44, 23.52, 21.82, 20.05, 19.01, 17.86, 16.84, 15.96, 15.19, 14.51, 13.81, 13.41, 12.96, 12.57, 12.17, 11.93, 11.68,
+          11.45, 11.22, 11.09, 10.94, 10.82, 10.69, 10.61, 10.53, 10.45, 10.4, 10.34, 10.3, 10.25, 10.22], 27.16),
+        ([22.24, 20.36, 19.0, 18.04, 15.9, 15.26, 14.57, 13.96, 13.34, 12.98, 12.58, 12.17, 11.88, 11.67, 11.45, 11.22, 11.09, 10.94,
+          10.81, 10.68, 10.61, 10.53, 10.45, 10.38, 10.34, 10.29, 10.25, 10.22], 16.99),
+    ]
+    private static let atRest = [10.19] + Array(repeating: 10.0, count: 20)
+
+    @Test(arguments: 0..<2) func aPlaceReadLateAtRestIsNoJumpFlickerOrMotion(_ n: Int) {
+        let (way, late) = Self.settling[n]
+        let read = film(way + [late] + Self.atRest, interruptedAt: nil)
+        #expect(read.jumps(of: "card").passed, "\(read.jumps(of: "card").text)")
+        #expect(read.flickers(of: ["card"]).passed, "\(read.flickers(of: ["card"]).text)")
+        #expect(read.settleTime(of: "card") == film(way + [way.last!] + Self.atRest, interruptedAt: nil).settleTime(of: "card"))
+    }
+
+    /// In order: a place it drew, one it passed at its usual pace, one it skipped but stayed at, one it skipped but went to twice,
+    /// one it skipped more than a second ago.
+    @Test(arguments: [[15.9], [14.2], [16.99, 16.99], [16.99, 10.2, 16.99], Array(repeating: 10.19, count: 70) + [16.99]] as [[Double]])
+    func aRealMoveAtRestIsAJumpAndAFlicker(_ moved: [Double]) {
+        let real = film(Self.settling[1].way + moved + Self.atRest, interruptedAt: nil)
+        #expect(!real.jumps(of: "card").detections.isEmpty, "\(real.jumps(of: "card").text)")
+        #expect(!real.flickers(of: ["card"]).detections.isEmpty, "\(real.flickers(of: ["card"]).text)")
+    }
+
+    @Test(arguments: [([50, 48, 46, 44], 20), ([20, 19, 18, 17, 16.5], 14)] as [([Double], Double)])
+    func aPlaceAHardCutWentPastIsStillAJump(_ way: [Double], _ back: Double) {
+        let settled = (0..<20).map { 10.6 - 0.02 * Double($0) }
+        let real = film(way + settled + [back] + Self.atRest, interruptedAt: nil)
+        #expect(!real.jumps(of: "card").detections.isEmpty, "\(real.jumps(of: "card").text)")
+        #expect(!real.flickers(of: ["card"]).detections.isEmpty, "\(real.flickers(of: ["card"]).text)")
+    }
+
+    @Test func aFilmThatEndsJustAfterALateFrameCouldNotBeChecked() {
+        let short = film(Self.settling[1].way + [16.99, 10.2], interruptedAt: nil)
+        #expect(!short.flickers(of: ["card"]).passed && short.flickers(of: ["card"]).detections.isEmpty, "\(short.flickers(of: ["card"]).text)")
+        #expect(!short.settles("card", within: 2).passed && short.settles("card", within: 2).detections.isEmpty, "\(short.settles("card", within: 2).text)")
     }
 }

@@ -93,6 +93,40 @@ import Testing
         #expect(app.problems.count == 2)
     }
 
+    /// A page's spinner waits for this, so an event that is dropped or fails has to end it too.
+    @Test func whoeverSentAnEventHearsWhenItIsDealtWith() async throws {
+        let page = ComposedNode(id: "page", component: "Screen.Page", props: ["title": .string("Visits"), "refreshable": .bool(true)], children: [button("a", "A")])
+        let busy = ComposedNode(id: "page", component: "Screen.Page", props: ["title": .string("Visits"), "refreshable": .bool(true), "refreshing": .bool(true)])
+        let app = App(page)
+        var ended: [String] = []
+        func refresh(_ name: String) {
+            Task {
+                await app.run.answers.answer(to: "page") { app.run.send(OuroScreenEvent(id: "page", event: "refresh"), drawn: page) }
+                ended.append(name)
+            }
+        }
+        // A busy Mac can take far longer than the app's answer did.
+        func ends(_ names: [String]) async throws {
+            for _ in 0..<1000 where ended.count < names.count { try await Task.sleep(for: .milliseconds(5)) }
+            #expect(ended == names)
+        }
+        refresh("failed")
+        try await app.hears(["page"])
+        #expect(ended == [])
+        try await app.answer(.failure(Broken()))
+        try await ends(["failed"])
+
+        refresh("answered")
+        try await app.hears(["page", "page"])
+        #expect(ended == ["failed"])
+        try await app.answer(.success(busy))
+        try await ends(["failed", "answered"])
+
+        refresh("refused")
+        try await ends(["failed", "answered", "refused"])
+        #expect(app.heard == ["page", "page"])
+    }
+
     @Test func whatTheAppThrowsStopsNothing() async throws {
         let tree = screen(button("a", "A"), button("b", "B"))
         let app = App(tree)

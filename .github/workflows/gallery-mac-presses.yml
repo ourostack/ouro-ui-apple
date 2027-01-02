@@ -37,12 +37,28 @@ jobs:
   paths:
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
     outputs:
+      mac-line: ${{ steps.line.outputs.mac }}
       changed: ${{ steps.diff.outputs.changed }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+      # It uses nothing of the checkout. When it can't tell, it says nothing, and the run waits in the usual line.
+      - id: line
+        name: Is this a fix for a red main?
+        if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
+        continue-on-error: true
+        timeout-minutes: 1
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api -H 'Accept: application/vnd.github.raw' repos/ourostack/.github/contents/tools/mac-line/mac-line.mjs > "$RUNNER_TEMP/mac-line.mjs"
+          echo "mac=$(node "$RUNNER_TEMP/mac-line.mjs" macos-26)" >> "$GITHUB_OUTPUT"
       - id: diff
         env:
           EVENT: ${{ github.event_name }}
@@ -60,7 +76,7 @@ jobs:
     name: Presses and focus on the Mac gallery (free macos-26)
     needs: paths
     if: needs.paths.outputs.changed == 'true'
-    runs-on: macos-26
+    runs-on: ${{ github.ref == 'refs/heads/main' && 'macos-26' || needs.paths.outputs.mac-line || 'macos-latest' }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4

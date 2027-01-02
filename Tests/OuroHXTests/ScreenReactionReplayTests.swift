@@ -80,7 +80,7 @@ extension ReplayKitTests {
         throw ReplayError("no button \(name) in the accessibility tree")
     }
 
-    private func click(_ name: String, in stage: ReplayWindow) async throws {
+    private func clickButton(_ name: String, in stage: ReplayWindow) async throws {
         let (window, node) = try await button(name, in: stage)
         stage.click(at: CGPoint(x: node.frame.midX, y: node.frame.midY), in: window)
     }
@@ -106,8 +106,8 @@ extension ReplayKitTests {
 
     @Test func aPointerPressOnAReactionTellsTheScreenOnce() async throws {
         let (app, stage) = try await showReactionScreen()
-        try await click("React", in: stage)
-        try await click("Raised hands", in: stage)
+        try await clickButton("React", in: stage)
+        try await clickButton("Raised hands", in: stage)
         try await untilPressed(app)
         await stage.close()
     }
@@ -126,7 +126,7 @@ extension ReplayKitTests {
 
     @Test(.enabled(if: ReplayWindow.keyboardNavigation)) func returnPressesAReactionOnce() async throws {
         let (app, stage) = try await showReactionScreen()
-        try await click("React", in: stage)
+        try await clickButton("React", in: stage)
         try await focus("Raised hands", in: stage)
         try stage.key("Enter")
         try await untilPressed(app)
@@ -141,7 +141,7 @@ extension ReplayKitTests {
         let (app, stage) = try await showReactionScreen(
             ComposedNode(id: tree.id, component: tree.component, props: tree.props, children: tree.children + [fire])
         )
-        try await click("React", in: stage)
+        try await clickButton("React", in: stage)
         try await focus("Raised hands", in: stage)
         try stage.key("Tab")
         try await focus("Fire", in: stage)
@@ -166,7 +166,7 @@ extension ReplayKitTests {
     @Test func reactionsRunClockwiseInARightToLeftLanguage() async throws {
         let (app, stage) = try await showReactionScreen(ring(of: ["Top", "Right", "Bottom", "Left"]), direction: .rightToLeft)
         let (_, opener) = try await button("React", in: stage)
-        try await click("React", in: stage)
+        try await clickButton("React", in: stage)
         let top = try await button("Top", in: stage).1.frame, right = try await button("Right", in: stage).1.frame
         let bottom = try await button("Bottom", in: stage).1.frame, left = try await button("Left", in: stage).1.frame
         #expect(left.midX < top.midX && top.midX < right.midX)
@@ -181,7 +181,7 @@ extension ReplayKitTests {
     @Test(.enabled(if: ReplayWindow.keyboardNavigation)) func theirOwnReactionFarDownThePanelHasFocusAndIsInView() async throws {
         let names = (1...90).map { "Reaction \($0)" }
         let (app, stage) = try await showReactionScreen(ring(of: names, mine: "Reaction 88"))
-        try await click("React", in: stage)
+        try await clickButton("React", in: stage)
         try await focus("Reaction 88", in: stage)
         try await Task.sleep(for: .milliseconds(400))
         let (window, mine) = try await button("Reaction 88", in: stage)
@@ -193,7 +193,7 @@ extension ReplayKitTests {
 
     @Test(.enabled(if: ReplayWindow.keyboardNavigation)) func escapeClosesWithoutAPressAndReturnsFocus() async throws {
         let (app, stage) = try await showReactionScreen()
-        try await click("React", in: stage)
+        try await clickButton("React", in: stage)
         try await focus("Raised hands", in: stage)
         try stage.key("Escape")
         try await focus("React", in: stage)
@@ -216,13 +216,13 @@ extension ReplayKitTests {
     @Test func anOutsidePressClosesWithoutPressingWhatIsBehind() async throws {
         let (app, stage) = try await showReactionScreen()
         let (window, behind) = try await button("Behind ring", in: stage)
-        try await click("React", in: stage)
+        try await clickButton("React", in: stage)
         _ = try await button("Raised hands", in: stage)
         stage.click(at: CGPoint(x: behind.frame.midX, y: behind.frame.midY), in: window)
         _ = try await button("React", in: stage)
         #expect(app.behind == 0)
         #expect(app.pressed.isEmpty)
-        try await click("Behind ring", in: stage)
+        try await clickButton("Behind ring", in: stage)
         for _ in 0..<160 where app.behind == 0 { try await Task.sleep(for: .milliseconds(50)) }
         #expect(app.behind == 1)
         await stage.close()
@@ -235,7 +235,7 @@ extension ReplayKitTests {
             ]),
         ])
         let (app, stage) = try await showReactionScreen(tree)
-        try await click("React", in: stage)
+        try await clickButton("React", in: stage)
         try await focus("Raised hands", in: stage)
         try stage.key("Space")
         try await untilPressed(app, expected: ["close"])
@@ -263,7 +263,7 @@ extension ReplayKitTests {
         app.tree = reactionTree(open: true)
         try await Task.sleep(for: .milliseconds(400))
         #expect(!stage.nodes.contains { $0.role == "AXButton" && $0.name == "Raised hands" })
-        try await click("React", in: stage)
+        try await clickButton("React", in: stage)
         _ = try await button("Raised hands", in: stage)
         #expect(app.pressed.isEmpty)
         await stage.close()
@@ -273,7 +273,7 @@ extension ReplayKitTests {
         let (app, stage) = try await showReactionScreen(reactionTree(open: true))
         _ = try await button("Raised hands", in: stage)
         #expect(app.pressed.isEmpty)
-        try await click("Close", in: stage)
+        try await clickButton("Close", in: stage)
         _ = try await button("React", in: stage)
         #expect(app.pressed.isEmpty)
         await stage.close()
@@ -287,7 +287,7 @@ extension ReplayKitTests {
         let (app, stage) = try await showReactionScreen(
             ComposedNode(id: tree.id, component: tree.component, props: tree.props, children: tree.children + [fire])
         )
-        try await click("React", in: stage)
+        try await clickButton("React", in: stage)
         try await focus("Fire", in: stage)
         app.tree = tree
         try await focus("Raised hands", in: stage)
@@ -297,7 +297,7 @@ extension ReplayKitTests {
 
     @Test(.enabled(if: ReplayWindow.keyboardNavigation)) func disablingAnOpenRingMovesFocusToTheNextControl() async throws {
         let (app, stage) = try await showReactionScreen(reactionTree())
-        try await click("React", in: stage)
+        try await clickButton("React", in: stage)
         try await focus("Raised hands", in: stage)
         app.tree = reactionTree(disabled: true)
         try await focus("Behind ring", in: stage)
@@ -311,7 +311,7 @@ extension ReplayKitTests {
     @Test func aRingMovedToAnotherParentStaysAsThePersonLeftIt() async throws {
         let ring = reactionTree(open: true)
         let (app, stage) = try await showReactionScreen(ring)
-        try await click("Close", in: stage)
+        try await clickButton("Close", in: stage)
         _ = try await button("React", in: stage)
         app.tree = ComposedNode(id: "screen", component: "Stack", props: [:], children: [ring])
         try await Task.sleep(for: .milliseconds(400))
@@ -327,8 +327,8 @@ extension ReplayKitTests {
         let (app, stage) = try await showReactionScreen(ComposedNode(id: "react", component: "Screen.ReactionRing", props: ring, children: [
             ComposedNode(id: "hands", component: "Screen.Reaction", props: hands),
         ]))
-        try await click("React to Ari's photo", in: stage)
-        try await click("Raised hands, two people", in: stage)
+        try await clickButton("React to Ari's photo", in: stage)
+        try await clickButton("Raised hands, two people", in: stage)
         try await untilPressed(app)
         await stage.close()
     }
@@ -375,7 +375,7 @@ extension ReplayKitTests {
         #expect(one.perform("accessibilityPerformPress"))
         _ = try await button("Hands for One", in: stage)
         #expect(two.perform("accessibilityPerformPress"))
-        try await click("Hands for Two", in: stage)
+        try await clickButton("Hands for Two", in: stage)
         try await untilPressed(app, expected: ["Two-hands"])
         #expect(isThere("Hands for One", in: stage))
         await stage.close()
@@ -383,7 +383,7 @@ extension ReplayKitTests {
 
     @Test func aRingAndADialogBehindItShutFrontToBack() async throws {
         let (app, stage) = try await showReactionScreen()
-        try await click("React", in: stage)
+        try await clickButton("React", in: stage)
         _ = try await button("Raised hands", in: stage)
         app.dialog = true
         _ = try await button("Done", in: stage)
@@ -413,7 +413,7 @@ extension ReplayKitTests {
     func aDialogAReactionOpensGivesTheKeyboardBackToTheRing(meanwhile: String) async throws {
         let (app, stage) = try await showReactionScreen(reactionTree())
         app.pressOpensDialog = true
-        try await click("React", in: stage)
+        try await clickButton("React", in: stage)
         try await focus("Raised hands", in: stage)
         try stage.key("Space")
         try await focus("Done", in: stage)
@@ -434,7 +434,7 @@ extension ReplayKitTests {
 
     @Test(.enabled(if: ReplayWindow.keyboardNavigation)) func aFieldBehindThatAsksForFocusGivesItBackToTheReaction() async throws {
         let (app, stage) = try await showReactionScreen(ring(of: ["One", "Two", "Three"]))
-        try await click("React", in: stage)
+        try await clickButton("React", in: stage)
         try await focus("One", in: stage)
         try stage.key("Tab")
         try await focus("Two", in: stage)
@@ -458,7 +458,7 @@ extension ReplayKitTests {
     @Test(.enabled(if: ReplayWindow.keyboardNavigation)) func anOpenRingMovedToAnotherParentKeepsFocus() async throws {
         let ring = self.ring(of: ["One", "Two", "Three"])
         let (app, stage) = try await showReactionScreen(ring)
-        try await click("React", in: stage)
+        try await clickButton("React", in: stage)
         try await focus("One", in: stage)
         try stage.key("Tab")
         try await focus("Two", in: stage)

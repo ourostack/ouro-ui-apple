@@ -1,6 +1,7 @@
 #if os(macOS)
 import AppKit
 import OuroHX
+import OuroTestReading
 import SwiftUI
 import Testing
 
@@ -372,9 +373,8 @@ import Testing
 
     /// A Mac's VoiceOver hears a slider with the chosen thing's name, and its up and down go round the ring.
     @Test func voiceOverMovesASliderThatSaysWhatIsChosen() async throws {
-        let app = NSApplication.shared, ask = NSSelectorFromString("accessibilitySetValue:forAttribute:")
-        _ = app.perform(ask, with: true, with: "AXEnhancedUserInterface")
-        defer { _ = app.perform(ask, with: false, with: "AXEnhancedUserInterface") }
+        AssistiveReading.begin()
+        defer { AssistiveReading.end() }
         let stage = try await Stage()
         defer { stage.window.close() }
         func slider() throws -> ReplayWindow.Node {
@@ -392,9 +392,8 @@ import Testing
     }
 
     @Test func aRingWithNothingChosenIsBelowTheFirstThing() async throws {
-        let app = NSApplication.shared, ask = NSSelectorFromString("accessibilitySetValue:forAttribute:")
-        _ = app.perform(ask, with: true, with: "AXEnhancedUserInterface")
-        defer { _ = app.perform(ask, with: false, with: "AXEnhancedUserInterface") }
+        AssistiveReading.begin()
+        defer { AssistiveReading.end() }
         let stage = try await Stage { $0.value = "Gone" }
         defer { stage.window.close() }
         func slider() throws -> ReplayWindow.Node {
@@ -407,6 +406,19 @@ import Testing
         stage.app.value = "Extra large"
         try await stage.wait(0.5)
         #expect(try value() == 0)
+    }
+
+    /// Tests run side by side, and the setting that makes SwiftUI build a page's nodes is the whole app's (#1064).
+    @Test func aRingIsStillReadWhenAnotherReaderEnds() async throws {
+        AssistiveReading.begin()
+        defer { AssistiveReading.end() }
+        let stage = try await Stage()
+        defer { stage.window.close() }
+        AssistiveReading.begin()
+        AssistiveReading.end()
+        try await stage.wait(0.5)
+        let nodes = ReplayWindow.Node(object: try #require(stage.window.contentView)).all()
+        #expect(nodes.contains { $0.role == "AXSlider" }, "\(nodes.map { "\($0.role) \($0.name)" })")
     }
 
     /// Blue is only on the top mark, and the first dark row is the ring's name.

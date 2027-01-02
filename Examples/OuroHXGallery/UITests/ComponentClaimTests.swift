@@ -12,6 +12,8 @@ final class ComponentClaimTests: XCTestCase {
     static let largest = "UICTContentSizeCategoryAccessibilityXXXL"
 
     override func setUp() { continueAfterFailure = true }
+    // Here rather than in a `defer`, which a test stopped by a missing element skips: every later test then ran sideways.
+    override func tearDown() async throws { await MainActor.run { XCUIDevice.shared.orientation = .portrait } }
 
     func launch(_ page: String, open: Bool = true, size: String? = nil, scheme: String = "light", extra: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()
@@ -37,7 +39,7 @@ final class ComponentClaimTests: XCTestCase {
     ///
     /// It compares screenshots of the screen, not of the app's window: straight after launch on a loaded runner the
     /// window can be missing, and a missing element's screenshot fails the test with nothing to catch (#211).
-    private func waitForTheScreenToHoldStill(_ app: XCUIApplication, timeout: TimeInterval = 6) {
+    func waitForTheScreenToHoldStill(_ app: XCUIApplication, timeout: TimeInterval = 6) {
         _ = app.windows.firstMatch.waitForExistence(timeout: timeout)
         let deadline = Date().addingTimeInterval(timeout)
         var last = XCUIScreen.main.screenshot().pngRepresentation
@@ -182,6 +184,51 @@ final class ComponentClaimTests: XCTestCase {
     static func inkContrast(_ image: UIImage, in rect: CGRect) -> Double {
         let rows = luminanceRows(image, in: rect)
         return rows.isEmpty ? 0 : contrast(rows.flatMap { $0 })
+    }
+
+    /// Claim contrast.text, for the example in an empty field: a field given none showed its label in iOS's own pale grey
+    /// (#882), so it is measured as it shows. The kit picks a colour of at least 5:1, or 7:1 under Increase
+    /// Contrast; drawing thin letters can cost a little of it.
+    @MainActor static func checkPlaceholder(of field: XCUIElement, in app: XCUIApplication, _ name: String, promised: Double = 5) {
+        guard field.exists else { return XCTFail("\(name): no empty field to read the placeholder of") }
+        let window = app.windows.firstMatch.frame
+        func shows() -> Bool { field.frame.minY > window.minY + 100 && field.frame.maxY < window.maxY - 40 }
+        for _ in 0..<8 where !shows() { app.swipeUp(velocity: .slow) }
+        guard shows() else { return XCTFail("\(name): \(field.label) never scrolled into view, at \(field.frame)") }
+        let ratio = faintestInkContrast(app.windows.firstMatch.screenshot().image, in: field.frame)
+        print("PLACEHOLDER \(name) | \(field.label) | \(String(format: "%.2f", ratio)):1")
+        XCTAssertGreaterThanOrEqual(ratio, promised - 0.2, "\(name): the placeholder of \(field.label) reads at \(ratio):1")
+    }
+
+    /// Claim contrast.text: the example in every kind of empty field, in light and dark, with and without Increase Contrast.
+    func testTheExampleInEveryEmptyFieldIsReadable() {
+        let app = launch("textfields", open: false, extra: ["-emptyFields", "1", "-settings", "1"])
+        for setting in GallerySetting.all where setting.theme == .pearl {
+            CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(), CFNotificationName(setting.notification as CFString), nil, nil, true)
+            let shown = app.staticTexts.matching(NSPredicate(format: "identifier == 'gallery.drawn' AND label == %@", setting.name)).firstMatch
+            guard shown.waitForExistence(timeout: 20) else { XCTFail("the gallery never showed \(setting.name)"); continue }
+            waitForTheScreenToHoldStill(app)
+            for label in ["Plain", "Outlined", "Large", "Secret", "Find", "Hidden", "Code", "Message"] {
+                let field = emptyField(label, in: app)
+                Self.checkPlaceholder(of: field, in: app, setting.name, promised: setting.increasedContrast ? 7 : 5)
+                XCTAssertEqual(field.placeholderValue, ["Code": "000000", "Hidden": "Hidden"][label] ?? "Harbour", "\(label): VoiceOver and tests still find the example")
+            }
+            // Its label shows above it, so with no example nothing is drawn in it. Its own edge isn't a letter.
+            let bare = emptyField("Bare", in: app)
+            XCTAssertTrue(bare.exists, "\(setting.name): VoiceOver still names the field")
+            let ink = Self.faintestInkContrast(app.windows.firstMatch.screenshot().image, in: bare.frame)
+            print("PLACEHOLDER \(setting.name) | Bare | \(String(format: "%.2f", ink)):1")
+            XCTAssertEqual(ink, 1, "\(setting.name): something is drawn in a field with no example, at \(ink):1")
+            let shot = XCTAttachment(screenshot: app.windows.firstMatch.screenshot())
+            shot.name = "empty-fields-\(setting.name)"
+            shot.lifetime = .keepAlways
+            add(shot)
+        }
+    }
+
+    private func emptyField(_ label: String, in app: XCUIApplication) -> XCUIElement {
+        let kinds: [XCUIElement.ElementType] = [.textField, .secureTextField, .searchField, .textView]
+        return app.descendants(matching: .any).matching(NSPredicate(format: "label == %@ AND elementType IN %@", label, kinds.map(\.rawValue))).firstMatch
     }
 
     /// The lowest contrast of any line of ink in `rect`: rows that hold ink, split wherever a row holds none, each
@@ -531,6 +578,233 @@ final class ComponentClaimTests: XCTestCase {
         XCTAssertTrue(above, "the toast is behind the sheet, at \(toast.frame)")
         app.buttons.matching(identifier: "Dismiss").firstMatch.tap()
         XCTAssertTrue(app.staticTexts["Filters remembered"].waitForNonExistence(timeout: Self.closeBudget), "its Dismiss closes it")
+    }
+
+    /// The sheet of `-sheetAsks 1`, once it and its toast show.
+    private func launchAsking(_ extra: [String] = [], size: String? = nil) -> XCUIApplication {
+        let app = launch("sheet", open: false, size: size, extra: ["-sheetAsks", "1"] + extra)
+        XCTAssertTrue(app.staticTexts["Delete this cookbook?"].waitForExistence(timeout: 30), "the sheet never opened")
+        XCTAssertTrue(app.staticTexts["Recipe moved"].waitForExistence(timeout: 10), "the toast is not on the sheet")
+        return app
+    }
+
+    private func toasts(in app: XCUIApplication) -> CGRect {
+        app.descendants(matching: .any).matching(identifier: OuroToastMetrics.regionIdentifier).firstMatch.frame
+    }
+
+    /// Whether all of `element` is on the screen with no toast over it, a point of rounding aside. Each toast is measured,
+    /// as the region doesn't grow with a stack laid out.
+    private func isClear(_ element: XCUIElement, in app: XCUIApplication) -> Bool {
+        let frame = element.frame
+        guard !frame.isEmpty, app.windows.firstMatch.frame.contains(frame) else { return false }
+        let keyboard = app.keyboards.firstMatch
+        if keyboard.exists, !keyboard.frame.isEmpty, frame.maxY > keyboard.frame.minY + 1 { return false }
+        let named = app.descendants(matching: .any).matching(NSPredicate(format: "identifier IN %@", [OuroToastMetrics.regionIdentifier, OuroToastMetrics.toastIdentifier]))
+        return named.allElementsBoundByIndex.allSatisfy { frame.intersection($0.frame.insetBy(dx: 0, dy: 1)).isEmpty }
+    }
+
+    /// Everything the sheet asks and every way to answer is clear of the toasts, at once or, when `scrolling`, somewhere
+    /// on the way down the sheet.
+    private func checkTheQuestionIsClear(in app: XCUIApplication, _ name: String, scrolling: Bool = false, step distance: CGFloat = 90) {
+        var left = [("title", app.staticTexts["Delete this cookbook?"]), ("description", app.staticTexts["Its recipes stay in your library."]),
+                    ("Close", app.buttons["Close"].firstMatch), ("Delete", app.buttons["Delete"].firstMatch)]
+        for step in 0..<(scrolling ? Int(900 / distance) : 1) {
+            if step > 0 {
+                drag(app, by: -distance)
+                XCTAssertTrue(app.staticTexts["Recipe moved"].exists, "\(name): the drag dismissed the toast instead of scrolling")
+            }
+            _ = Self.waitUntil(scrolling ? 1 : 10) {
+                left.removeAll { isClear($0.1, in: app) }
+                return left.isEmpty
+            }
+            let shot = XCTAttachment(screenshot: app.windows.firstMatch.screenshot())
+            shot.name = "toast-on-question-\(name)-\(step)"
+            shot.lifetime = .keepAlways
+            add(shot)
+            if left.isEmpty { break }
+        }
+        XCTAssertEqual(left.map { "\($0.0) at \($0.1.frame)" }, [], "\(name): never clear of the toasts")
+    }
+
+    private func drag(_ app: XCUIApplication, by distance: CGFloat) {
+        // Beside the toasts, which a drag would dismiss.
+        let start = app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.88)).withOffset(CGVector(dx: 16, dy: 0))
+        start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: distance)), withVelocity: .slow, thenHoldForDuration: 0.3)
+    }
+
+    /// A toast that is up when a sheet opens covers none of what the sheet asks or how to answer (#881).
+    func testAToastCoversNoneOfASheetsQuestion() {
+        for size in [nil, Self.largest] {
+            let app = launchAsking(size: size)
+            let name = size == nil ? "default" : "largest"
+            checkTheQuestionIsClear(in: app, name, scrolling: size != nil)
+            let toast = app.staticTexts["Recipe moved"]
+            XCTAssertTrue(Self.waitUntil(5) { toast.isHittable }, "\(name): the toast can't be reached")
+            app.buttons.matching(identifier: "Dismiss").firstMatch.tap()
+            XCTAssertTrue(toast.waitForNonExistence(timeout: Self.closeBudget), "\(name): its Dismiss closes it")
+            app.terminate()
+        }
+    }
+
+    /// A sheet with no room for its question and a toast scrolls, and is as it was once the toast has gone (#881).
+    func testAShortSheetScrollsClearOfItsToast() {
+        let app = launchAsking(["-sheetAsksHeight", "200"])
+        checkTheQuestionIsClear(in: app, "short", scrolling: true)
+        drag(app, by: 60)
+        app.buttons.matching(identifier: "Dismiss").firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Recipe moved"].waitForNonExistence(timeout: Self.closeBudget), "its Dismiss closes it")
+        checkTheQuestionIsClear(in: app, "short-toast-gone")
+    }
+
+    /// At the largest text size the toast alone would fill a short sheet, so it scrolls away with it (#881).
+    func testAShortSheetScrollsClearOfItsToastAtTheLargestSize() {
+        let app = launchAsking(["-sheetAsksHeight", "360"], size: Self.largest)
+        checkTheQuestionIsClear(in: app, "short-largest", scrolling: true, step: 45)
+    }
+
+    /// On its side with the keyboard up a phone has little room, and a toast that arrives still leaves the field being
+    /// typed in in sight, clear of the toasts and the keyboard (#881).
+    func testAToastNeverHidesTheFieldBeingTypedInOnAPhoneOnItsSide() {
+        // At the largest size one toast shows at a time, so one that arrives waits for the one that is up.
+        let runs: [(String, String?, Bool)] = [("default", nil, false), ("largest", Self.largest, false), ("largest, none up", Self.largest, true)]
+        for (name, size, dismissed) in runs {
+            let app = launchAsking(["-sheetAsksName", "1"], size: size)
+            if dismissed {
+                app.buttons.matching(identifier: "Dismiss").firstMatch.tap()
+                XCTAssertTrue(app.staticTexts["Recipe moved"].waitForNonExistence(timeout: Self.closeBudget), "\(name): its Dismiss closes it")
+            }
+            XCUIDevice.shared.orientation = .landscapeLeft
+            let field = app.textFields["Its name"]
+            XCTAssertTrue(Self.waitUntil(10) { app.windows.firstMatch.frame.width > app.windows.firstMatch.frame.height }, "\(name): the phone never turned")
+            for _ in 0..<12 where !isClear(field, in: app) { dragMiddle(app, by: -45) }
+            field.tap()
+            field.typeText("Weeknights")
+            XCTAssertTrue(Self.waitUntil(5) { isClear(field, in: app) }, "\(name): typing under a toast that was up, at \(toasts(in: app)), the field is at \(field.frame)")
+            field.typeText("!")
+            let arrives = size == nil || dismissed
+            if arrives { XCTAssertTrue(app.staticTexts["Name checked"].waitForExistence(timeout: 5), "\(name): the sheet sent no toast") }
+            XCTAssertTrue(Self.waitUntil(5) { isClear(field, in: app) }, "\(name): after a toast, at \(toasts(in: app)), the field is at \(field.frame)")
+            if arrives { checkToastShows("Name checked", above: field, in: app, name) }
+            let shot = XCTAttachment(screenshot: app.windows.firstMatch.screenshot())
+            shot.name = "typing-on-its-side-\(name)"
+            shot.lifetime = .keepAlways
+            add(shot)
+            field.typeText("?")
+            XCTAssertEqual(field.value as? String, "Weeknights!?", "\(name): typing went on")
+            app.terminate()
+            XCUIDevice.shared.orientation = .portrait
+        }
+    }
+
+    /// A toast that arrives while a short sheet is scrolled down shows there, not above what is in sight (#881).
+    func testAToastThatArrivesInAScrolledSheetIsSeen() {
+        let app = launchAsking(["-sheetAsksHeight", "360", "-sheetAsksName", "1"], size: Self.largest)
+        app.buttons.matching(identifier: "Dismiss").firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Recipe moved"].waitForNonExistence(timeout: Self.closeBudget), "its Dismiss closes it")
+        let copy = app.buttons["Copy the name"]
+        for _ in 0..<12 where !isClear(copy, in: app) { drag(app, by: -45) }
+        copy.tap()
+        let toast = app.staticTexts["Name copied"], undo = app.buttons["Undo"].firstMatch
+        XCTAssertTrue(toast.waitForExistence(timeout: 5), "the sheet sent no toast")
+        XCTAssertTrue(Self.waitUntil(3) { app.windows.firstMatch.frame.contains(toast.frame) && toast.isHittable && undo.isHittable },
+                      "the toast is out of sight, at \(toast.frame), its Undo at \(undo.frame)")
+        let shot = XCTAttachment(screenshot: app.windows.firstMatch.screenshot())
+        shot.name = "toast-in-a-scrolled-sheet"
+        shot.lifetime = .keepAlways
+        add(shot)
+    }
+
+    /// At the largest text size, a toast that arrives while someone types in a short sheet shows, as far as the field
+    /// leaves it room (#881).
+    func testAToastThatArrivesWhileTypingInAShortSheetIsSeen() {
+        let app = launchAsking(["-sheetAsksHeight", "360", "-sheetAsksName", "1"], size: Self.largest)
+        app.buttons.matching(identifier: "Dismiss").firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Recipe moved"].waitForNonExistence(timeout: Self.closeBudget), "its Dismiss closes it")
+        let field = app.textFields["Its name"]
+        for _ in 0..<12 where !isClear(field, in: app) { drag(app, by: -45) }
+        field.tap()
+        field.typeText("Weeknights!")
+        XCTAssertTrue(app.staticTexts["Name checked"].waitForExistence(timeout: 5), "the sheet sent no toast")
+        Thread.sleep(forTimeInterval: 1.5)
+        XCTAssertTrue(isClear(field, in: app), "the toast at \(toasts(in: app)) hides the field at \(field.frame)")
+        checkToastShows("Name checked", above: field, in: app, "short, largest")
+        let shot = XCTAttachment(screenshot: app.windows.firstMatch.screenshot())
+        shot.name = "typing-in-a-short-sheet"
+        shot.lifetime = .keepAlways
+        add(shot)
+    }
+
+    /// Whether the toast with these words is wholly on the sheet, or, with less room than that above `field`, fills it
+    /// down to the field's label, which stays in sight with its box where both fit.
+    private func checkToastShows(_ words: String, above field: XCUIElement, in app: XCUIApplication, _ name: String) {
+        // One toast alone goes by the region's name, and several by their own.
+        func named(_ identifier: String) -> XCUIElement {
+            app.descendants(matching: .any).matching(identifier: identifier).containing(.staticText, identifier: words).firstMatch
+        }
+        let own = named(OuroToastMetrics.toastIdentifier), toast = own.exists ? own : named(OuroToastMetrics.regionIdentifier)
+        let sheet = app.descendants(matching: .any).matching(identifier: OuroSheetMetrics.accessibilityIdentifier).firstMatch
+        func top() -> CGFloat { max(sheet.frame.minY, app.windows.firstMatch.frame.minY) }
+        XCTAssertTrue(Self.waitUntil(3) {
+            let frame = toast.frame
+            if frame.height + 24 <= field.frame.minY - top() { return frame.minY >= top() - 1 }
+            // The label is a line of text, no taller than the box, and the gaps around it come to 24 points.
+            return frame.maxY >= max(top() + 24, field.frame.minY - field.frame.height - 24)
+        }, "\(name): the toast at \(toast.frame) is out of sight, with the sheet from \(top()) and the field at \(field.frame)")
+    }
+
+    /// In a note taller than its room, a toast leaves the line being typed, the last, in sight above the actions (#881).
+    func testAToastLeavesTheLineBeingTypedInSight() {
+        let app = launchAsking(["-sheetAsksNote", "1"])
+        let note = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Its note' AND elementType IN %@", [XCUIElement.ElementType.textField, .textView].map(\.rawValue))).firstMatch
+        XCTAssertTrue(note.waitForExistence(timeout: 5), "the sheet asks for no note")
+        note.tap()
+        note.typeText(String(repeating: "Simmer it slowly and stir it often. ", count: 24))
+        let delete = app.buttons["Delete"].firstMatch
+        func lastLineShows() -> Bool { note.frame.maxY <= delete.frame.minY + 1 && note.frame.maxY > app.windows.firstMatch.frame.minY + 60 }
+        XCTAssertTrue(Self.waitUntil(5) { lastLineShows() }, "before a toast, the note ends at \(note.frame.maxY), above Delete at \(delete.frame.minY)")
+        // An iPad has room for all of it.
+        if UIDevice.current.userInterfaceIdiom == .phone {
+            XCTAssertGreaterThan(note.frame.height, delete.frame.minY - toasts(in: app).maxY, "the note is not taller than its room")
+        }
+        note.typeText("!")
+        XCTAssertTrue(app.staticTexts["Name checked"].waitForExistence(timeout: 5), "the sheet sent no toast")
+        Thread.sleep(forTimeInterval: 1.5)
+        XCTAssertTrue(lastLineShows(), "after a toast, the note ends at \(note.frame.maxY), above Delete at \(delete.frame.minY)")
+        let shot = XCTAttachment(screenshot: app.windows.firstMatch.screenshot())
+        shot.name = "toast-over-a-long-note"
+        shot.lifetime = .keepAlways
+        add(shot)
+    }
+
+    /// Scrolls a sheet on a phone on its side, which stands in from the screen's edges.
+    private func dragMiddle(_ app: XCUIApplication, by distance: CGFloat) {
+        let sheet = app.descendants(matching: .any).matching(identifier: OuroSheetMetrics.accessibilityIdentifier).firstMatch
+        let start = sheet.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.8)).withOffset(CGVector(dx: 8, dy: 0))
+        start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: distance)), withVelocity: .slow, thenHoldForDuration: 0.3)
+    }
+
+    /// Three toasts cover none of a sheet's question either, tucked or laid out (#881).
+    func testAStackOfToastsCoversNoneOfASheetsQuestion() {
+        let app = launchAsking(["-sheetAsksToasts", "3"])
+        checkTheQuestionIsClear(in: app, "tucked")
+        app.staticTexts["Recipe moved"].tap()
+        XCTAssertTrue(app.staticTexts["Soup moved"].waitForExistence(timeout: 5), "the stack didn't open")
+        checkTheQuestionIsClear(in: app, "laid-out")
+    }
+
+    /// The field being typed in stays in sight beside a toast that was up already and one sent from the sheet (#881).
+    func testAToastNeverHidesTheFieldBeingTypedIn() {
+        let app = launchAsking(["-sheetAsksName", "1"])
+        let field = app.textFields["Its name"]
+        XCTAssertTrue(Self.waitUntil(10) { isClear(field, in: app) }, "the toast at \(toasts(in: app)) covers the field at \(field.frame)")
+        field.tap()
+        field.typeText("Weeknights")
+        XCTAssertTrue(Self.waitUntil(5) { isClear(field, in: app) }, "typing, the toast at \(toasts(in: app)) covers the field at \(field.frame)")
+        app.buttons["Copy the name"].tap()
+        XCTAssertTrue(app.staticTexts["Name copied"].waitForExistence(timeout: 5), "the sheet sent no toast")
+        XCTAssertTrue(Self.waitUntil(5) { isClear(field, in: app) && field.isHittable }, "after another toast, at \(toasts(in: app)), the field is at \(field.frame)")
+        field.typeText("!")
+        XCTAssertEqual(field.value as? String, "Weeknights!")
     }
 
     /// Claim text.reflows: at the accessibility sizes an empty state's action spans the width, so its words have room.

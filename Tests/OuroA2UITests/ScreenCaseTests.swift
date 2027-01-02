@@ -1,5 +1,6 @@
 import Foundation
 @testable import OuroA2UI
+import OuroHX
 import SwiftUI
 import Testing
 
@@ -32,16 +33,19 @@ import Testing
     static let unread = Set(file["parts"]!.object!.pairs.filter { $1 != parts[$0] }.map(\.0))
 
     /// Whether this kit has every part and prop in a tree. `whole` leaves out the app's parts it can't read all of too.
-    static func has(_ node: A2UIJSON, whole: Bool) -> Bool {
-        if let name = node["component"]?.string {
+    /// It keeps its own list: one tree is 301 deep, and a call for each level fills a test thread's 512 KB stack.
+    static func has(_ tree: A2UIJSON, whole: Bool) -> Bool {
+        var left = [tree]
+        while let node = left.popLast() {
+            left += node["children"]?.array ?? []
+            guard let name = node["component"]?.string else { continue }
             if whole, unread.contains(name) { return false }
-            if name.hasPrefix("Screen.") {
-                guard let part = OuroScreenCatalog.screenParts.first(where: { $0.0 == name })?.1 else { return false }
-                let known = part.spec.props.map(\.name)
-                guard (node["props"]?.object?.keys ?? []).allSatisfy({ $0.hasPrefix("@") || known.contains($0) }) else { return false }
-            }
+            guard name.hasPrefix("Screen.") else { continue }
+            guard let part = OuroScreenCatalog.screenParts.first(where: { $0.0 == name })?.1 else { return false }
+            let known = part.spec.props.map(\.name)
+            guard (node["props"]?.object?.keys ?? []).allSatisfy({ $0.hasPrefix("@") || known.contains($0) }) else { return false }
         }
-        return (node["children"]?.array ?? []).allSatisfy { has($0, whole: whole) }
+        return true
     }
     static let trees = cases("trees").filter { has($0.json["tree"]!, whole: true) }
     static let events = cases("events").filter { c in
@@ -65,9 +69,10 @@ import Testing
 
     /// How many this kit ran when it last gained a part. A newer core can only add to them.
     @Test func noCaseIsLost() {
-        #expect(Self.trees.count >= 29)
-        #expect(Self.events.count >= 67)
+        #expect(Self.trees.count >= 32)
+        #expect(Self.events.count >= 69)
         #expect(Self.cases("catalogs").count >= 4)
+        #expect(Self.cases("fills").count >= 12)
     }
 
     @Test(arguments: trees) func aTreesProblems(_ c: Case) throws {
@@ -87,6 +92,12 @@ import Testing
         #expect(problems.count == 1)
         #expect(problems.first?.path == "/component")
         #expect(problems.first?.message.hasPrefix("\(A2UIJSON.string(component).serialized) is not in this catalog;") == true)
+    }
+
+    /// What is drawn on a colour of the app's own, to the byte.
+    @Test(arguments: cases("fills")) func aFillsColors(_ c: Case) throws {
+        let want = c.json["colors"]!, got = try #require(OuroFillColors(c.json["fill"]!.string!, moreContrast: c.json["moreContrast"] == .bool(true)))
+        #expect([got.fill, got.words, got.hover, got.pressed] == ["fill", "words", "hover", "pressed"].map { want[$0]?.string })
     }
 
     /// Of core's refusers, this kit has only `loadCatalog`: everything else here takes an `A2UICatalog` that it made. It
@@ -132,9 +143,6 @@ import Testing
 
     @Test(arguments: [
         (#""namedBy":"top","slots":["top"]"#, "top can't be both a slot and namedBy, or a screen reader would speak a child's id."),
-        (#""slots":["top"],"showsOnly":["top"],"buttonsOnly":["top"]"#, "a slot is in showsOnly or buttonsOnly, not both."),
-        (#""oneContent":true"#, "oneContent is for a part with slots."),
-        (#""slots":["top"],"oneContent":"yes""#, "oneContent is true or false."),
     ])
     func aPartWhoseSlotsClashIsRefusedInCoresWords(_ rules: String, _ words: String) throws {
         let parts = try A2UIJSON.parse(Data(#"{"App.Wheel":{"description":"A wheel.","props":{"top":{"description":"On top.","type":{"kind":"string"}},"children":{"description":"Inside.","type":{"kind":"children"}}},\#(rules)}}"#.utf8))

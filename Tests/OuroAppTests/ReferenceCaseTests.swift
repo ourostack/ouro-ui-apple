@@ -14,7 +14,7 @@ import Testing
 
     @Test func everyMessageAndReplyTravelsAsCoreSays() throws {
         let packets = try #require(Self.file()["packets"]?.array)
-        #expect(packets.count >= 22)
+        #expect(packets.count >= 23)
         for packet in packets {
             let why = Comment(rawValue: packet["why"]?.string ?? ""), value = try #require(packet["value"]), json = try #require(packet["json"])
             let bytes = try #require(packet["bytes"]?.array).map { try #require($0.string.flatMap { Data(base64Encoded: $0) }) }
@@ -22,7 +22,7 @@ import Testing
                 // Reading a message is the brain's side.
                 guard packet["only"] == nil else { continue }
                 let packed = try CaseJSON.message(value).packed()
-                #expect(try OuroAppValue(json: packed.json) == json, why)
+                #expect(try OuroAppValue(json: packed.json) == CaseJSON.tidy(json), why)
                 #expect(packed.bytes == bytes, why)
             } else {
                 let jobs = try #require(value["jobs"]?.array), asked = OuroAppReply(OuroAppPacket(json: try json.json(), bytes: bytes)).asked
@@ -43,9 +43,9 @@ import Testing
 
     @Test func everyCasePasses() throws {
         let file = try Self.file()
-        #expect(file["version"] == "2.0.0")
+        #expect(file["version"] == "3.2.0")
         let cases = try #require(file["cases"]?.array)
-        #expect(cases.count >= 154)
+        #expect(cases.count >= 161)
         var ids: Set<String> = []
         for item in cases {
             let id = try #require(item["id"]?.string)
@@ -236,10 +236,13 @@ enum CaseJSON {
         }
     }
 
-    /// Without what means the same left out: no tries, and no `finish`.
+    /// One way to write what core lets a kit write in two: no tries and no `finish` are left out.
     static func tidy(_ value: OuroAppValue) -> OuroAppValue {
         switch value {
         case .array(let items): .array(items.map(tidy))
+        // A device that doesn't say whether it's shut isn't, and this host always says.
+        case .object(let members) where members["reducedMotion"] != nil && members["foldedShut"] == nil:
+            tidy(.object(members.merging(["foldedShut": false]) { old, _ in old }))
         case .object(let members): .object(members.filter { !($0.key == "tries" && $0.value == 0) && !($0.key == "finish" && $0.value == false) }.mapValues(tidy))
         default: value
         }
@@ -255,11 +258,13 @@ enum CaseJSON {
             case "link": return .device(.link(try #require(value.string)))
             case "push": return .device(.push(value))
             case "back": return .device(.back)
-            case "timeZone": return .device(.timeZone(try #require(value.string)))
+            case "timeZone": return .device(.timeZone(try timeZone(value)))
+            case "firstDayOfWeek": return .device(.firstDayOfWeek(Int(try #require(value.integer))))
             case "language": return .device(.language(try #require(value.string)))
             case "network": return .device(.online(value == "online"))
             case "textSize": return .device(.textSize(try #require(value.number)))
             case "reducedMotion": return .device(.reducedMotion(try #require(value.bool as Bool?)))
+            case "foldedShut": return .device(.foldedShut(try #require(value.bool as Bool?)))
             default: throw CaseError("unknown device change")
             }
         case let type: throw CaseError("a kit never sends the host \(type)")
@@ -270,9 +275,19 @@ enum CaseJSON {
         let device = try #require(json?["device"])
         return OuroAppMessage.Start(
             capabilities: try #require(json?["capabilities"]?.array).compactMap(\.string), link: json?["link"]?.string, seed: try #require(json?["seed"]?.bytes),
-            device: OuroAppMessage.Device(timeZone: try #require(device["timeZone"]?.string), language: try #require(device["language"]?.string),
+            device: OuroAppMessage.Device(timeZone: try timeZone(device["timeZone"]),
+                                          firstDayOfWeek: Int(try #require(device["firstDayOfWeek"]?.integer)), language: try #require(device["language"]?.string),
                                           isOnline: device["network"] == "online", textSize: try #require(device["textSize"]?.number),
-                                          reducedMotion: try #require(device["reducedMotion"]?.bool as Bool?)))
+                                          reducedMotion: try #require(device["reducedMotion"]?.bool as Bool?),
+                                          foldedShut: device["foldedShut"]?.bool ?? false))
+    }
+
+    private static func timeZone(_ json: OuroAppValue?) throws -> OuroAppTimeZone {
+        OuroAppTimeZone(name: try #require(json?["name"]?.string), from: try #require(json?["from"]?.integer), until: try #require(json?["until"]?.integer),
+                        offsetSeconds: Int(try #require(json?["offsetSeconds"]?.integer)),
+                        transitions: try #require(json?["transitions"]?.array).map {
+                            .init(at: try #require($0["at"]?.integer), offsetSeconds: Int(try #require($0["offsetSeconds"]?.integer)))
+                        })
     }
 
     private static func store(_ json: OuroAppValue?) throws -> OuroAppDecisions.Store {
@@ -303,7 +318,8 @@ enum CaseJSON {
                 .merging([("body", request.body.map(OuroAppValue.bytes)), ("idempotencyKey", request.idempotencyKey.map(OuroAppValue.string))].compactMap { pair in pair.1.map { (pair.0, $0) } }) { $1 })
         case .fileRead(let path), .fileDelete(let path): ["path": .string(path)]
         case .fileWrite(let path, let bytes): ["path": .string(path), "bytes": .bytes(bytes)]
-        case .settingRead(let key), .keyRead(let key): ["key": .string(key)]
+        case .fileList(let folder): ["folder": .string(folder)]
+        case .settingRead(let key), .settingDelete(let key), .keyRead(let key), .keyDelete(let key): ["key": .string(key)]
         case .settingWrite(let key, let value): ["key": .string(key), "value": value]
         case .keyWrite(let key, let bytes): ["key": .string(key), "bytes": .bytes(bytes)]
         case .random(let count): ["count": .integer(Int64(count))]

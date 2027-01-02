@@ -36,7 +36,7 @@ for theme in pearl abyss brass chart cookbook coral; do
 done
 for mode in light dark increased; do shoot pearl pairs "$mode"; shoot abyss pairs "$mode"; done
 shoot pearl feel light
-for page in buttons empty banners sheet toasts; do
+for page in buttons empty banners screen sheet toasts; do
   for mode in light dark increased xxxl; do shoot pearl "$page" "$mode"; done
 done
 xcrun simctl ui "$udid" content_size large

@@ -67,7 +67,7 @@ SUITES = {
 # test other scripts, release, or report. A suite's own folder is an input whatever this says.
 NOT_INPUTS = ["*.md", "docs/*", "Tests/*", ".agents/*", ".github/ISSUE_TEMPLATE/*", "core-provenance.json", "upstream-sources.lock.json", "LICENSE",
               ".gitignore", "scripts/test-*", "scripts/feel-*", "scripts/next-release.py", "scripts/release-gate.sh",
-              "scripts/last-finished-main.sh", "scripts/check-*", "scripts/api-break.sh", "scripts/docc.sh", "scripts/readme-app.sh",
+              "scripts/last-finished-main.sh", "scripts/check-*", "scripts/api-break.sh", "scripts/api-calls/*", "scripts/docc.sh", "scripts/readme-app.sh",
               "scripts/ios27-claims.sh", "scripts/tested-packages.sh", "scripts/voiceover-pass/*", "scripts/ci-proof.py",
               "scripts/copilot-branch-ci.py", "scripts/swift-test.sh"]
 # Folders with one suite's files each, so the others don't read them.

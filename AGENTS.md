@@ -35,7 +35,7 @@ Meerkat mode: look around first. Before you design or build something new (a com
 
 - A component or helper that exists on web keeps web's name: `Button`, `Dialog`, `EmptyState`, `Banner`, `Sheet`, `Toast`. Colour names are HX's CSS variables in camel case (`--primary-foreground` is `primaryForeground`).
 - Every public type starts with `Ouro`, lives under `OuroAX`, or, in a kit named `Ouro<Kit>`, starts with the kit's name: `Feel*` in `OuroFeel`, `Reins*` in `OuroReins`. A name never carries a platform: it is `OuroHX`, not `OuroHXApple`, and "Apple" appears only after "for" in prose.
-- Adding a parameter to a public initialiser or function removes the old one, even when the new parameter has a default, and `main` then can't be released. Keep the old declaration beside the new one, and give the new parameter no default there, so a call without it still means the old one.
+- Adding a parameter to a public initialiser or function removes the old one, even when the new parameter has a default, and `main` then can't be released. Keep the old declaration beside the new one, and give the new parameter no default there, so a call without it still means the old one. To change what a call without an argument does, take that argument's default away and add the same function without it. The check still reports the lost default, so add every kind of call that left it out to `scripts/api-calls/<last release's tag>/`, as `v1.29.0/report-action.swift` does, and compile them against that release too.
 
 ## Components
 

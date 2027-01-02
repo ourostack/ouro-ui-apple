@@ -92,13 +92,10 @@ private struct IdeasBoardList: View {
 
     var body: some View {
         let sections = ideas.sections
-        if ideas.isOpen {
-            IdeasWriter(ideas: ideas)
-        } else {
-            Text("We're behind, so this is shut for now.")
-        }
+        if !ideas.isOpen { Text("We're behind, so this is shut for now.") }
+        if ideas.hasPaper { IdeasWriter(ideas: ideas) }
         // A Send that didn't go says so by itself. Sending again loads the page too.
-        if ideas.needsLoad, ideas.failure != .send, !ideas.isSending {
+        if ideas.needsLoad, ideas.problem(of: .send) == nil, !ideas.isSending {
             if ideas.didNotLoad, !ideas.isLoading {
                 VStack(alignment: .leading, spacing: 8) {
                     IdeasProblem(text: IdeasText.didNotLoad)
@@ -219,7 +216,7 @@ private struct IdeasMineRow: View {
                     }
                 }
             }
-            if ideas.failure == .idea(mine.id), let problem = ideas.problem { IdeasProblem(text: problem) }
+            if let problem = ideas.problem(of: .idea(mine.id)) { IdeasProblem(text: problem) }
         }
         .disabled(ideas.busy.contains(mine.id))
         .accessibilityElement(children: .contain)
@@ -281,7 +278,7 @@ private struct IdeasOtherRow: View {
                 OuroButton("Show me", variant: .soft, size: .sm) { Task { await ideas.show(other.id) } }
                     .accessibilityLabel(IdeasText.name("Show me", other))
             }
-            if ideas.failure == .idea(other.id), let problem = ideas.problem { IdeasProblem(text: problem) }
+            if let problem = ideas.problem(of: .idea(other.id)) { IdeasProblem(text: problem) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .contain)
@@ -342,7 +339,7 @@ private struct IdeasTakeBack: View {
                     OuroButton("Take them back", tone: .destructive, size: .sm, role: .destructive) {
                         Task {
                             await ideas.takeAllBack()
-                            if ideas.failure != .takeAllBack { isAsking = false }
+                            if ideas.problem(of: .takeAllBack) == nil { isAsking = false }
                         }
                     }
                     OuroButton("Keep them", variant: .plain, size: .sm) { isAsking = false }
@@ -350,7 +347,7 @@ private struct IdeasTakeBack: View {
             } else {
                 OuroButton("Take back my ideas", variant: .plain, size: .sm) { isAsking = true }
             }
-            if ideas.failure == .takeAllBack, let problem = ideas.problem { IdeasProblem(text: problem) }
+            if let problem = ideas.problem(of: .takeAllBack) { IdeasProblem(text: problem) }
         }
     }
 }
@@ -381,7 +378,7 @@ private struct IdeasQuestionPage: View {
                 OuroButton(ideas.others.isEmpty ? "Not now" : "See the other ideas", variant: .plain, fullWidth: true) { ideas.backToBoard() }
             }
             .disabled(ideas.busy.contains(mine.id))
-            if ideas.failure == .idea(mine.id), let problem = ideas.problem { IdeasProblem(text: problem) }
+            if let problem = ideas.problem(of: .idea(mine.id)) { IdeasProblem(text: problem) }
         }
         .onChange(of: mine.id, initial: true) { ideas.place(place, shows: mine.id) }
         .onDisappear { ideas.place(place, shows: nil) }

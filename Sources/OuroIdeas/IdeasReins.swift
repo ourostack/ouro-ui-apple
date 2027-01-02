@@ -108,7 +108,7 @@ extension Ideas: ReinsDrivable {
     }
 
     private func wentThrough(_ kind: Failure) throws {
-        if failure == kind, let problem { throw IdeasReinsError(description: problem) }
+        if let problem = problem(of: kind) { throw IdeasReinsError(description: problem) }
     }
 
     private func written(_ text: String) throws -> String {

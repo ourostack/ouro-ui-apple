@@ -137,13 +137,14 @@ import Testing
         #expect(try surface(node) == image(expected))
     }
 
-    /// `ImageRenderer` draws a text field's frame, label and hint but not its text, so the text the field shows is
-    /// checked through its binding (`ComposedFieldsTests.aTextFieldShowsTheDataAndWritesWhatIsTyped`).
+    /// Drawn in a window, because `ImageRenderer` can't draw a text field (`DrawnPicture.init(inWindow:)`).
     @Test func textField() throws {
         let node = Self.node("TextField", ["label": .string("Servings"), "value": .string("/servings"), "hint": .string("How many people you're cooking for."),
                                            "type": .string("number"), "multiline": .bool(false)])
-        let drawn = try surface(node, data: Self.answers)
-        #expect(drawn == (try image(OuroTextField("Servings", text: .constant("4"), description: "How many people you're cooking for."))))
+        func field(_ text: String) -> some View { OuroTextField("Servings", text: .constant(text), description: "How many people you're cooking for.") }
+        let drawn = try DrawnPicture(inWindow: ComposedSurface(node, data: Self.answers, onPress: { _ in }, onHandoff: { _, _ in }))
+        #expect(drawn == (try DrawnPicture(inWindow: field("4"))))
+        #expect(drawn != (try DrawnPicture(inWindow: field("5"))), "the text in the field counts")
     }
 
     @Test func checkbox() throws {

@@ -17,6 +17,8 @@ extension KeptFieldTests {
             @ObservationIgnored var answer: (OuroScreenEvent, ComposedNode) -> ComposedNode = { $1 }
             @ObservationIgnored var problems: [ComposedTreeProblem] = []
             @ObservationIgnored var press: () -> Void = {}
+            /// Where an `App.Sheet` shows what's in it.
+            @ObservationIgnored var sheet: NSWindow?
 
             @ObservationIgnored let catalog: OuroScreenCatalog
 
@@ -24,7 +26,8 @@ extension KeptFieldTests {
                 self.tree = tree
                 let press: A2UIJSON = .object(["description": .string("It was pressed.")])
                 catalog = try OuroScreenCatalog(parts: .object(["App.Press": .object(["description": .string("Presses."), "namedBy": .string("label"), "events": .object(["press": press]),
-                    "props": .object(["label": .object(["description": .string("Its name."), "type": .object(["kind": .string("string")])])])])]))
+                    "props": .object(["label": .object(["description": .string("Its name."), "type": .object(["kind": .string("string")])])])]),
+                    "App.Sheet": .object(["description": .string("Shows its children in a window of their own."), "props": .object(["children": .object(["description": .string("What is in it."), "type": .object(["kind": .string("children")])])])])]))
             }
 
             func take(_ event: OuroScreenEvent) async -> ComposedNode {
@@ -49,10 +52,21 @@ extension KeptFieldTests {
                                components: ["App.Press": OuroScreenComponent { part in
                                    let _ = app.press = { part.emit("press") }
                                    Text("Press")
-                               }]) { await app.take($0) } onProblems: { app.problems += $0 }
+                               }, "App.Sheet": OuroScreenComponent { InSheet(window: app.sheet, children: $0.children) }]) { await app.take($0) } onProblems: { app.problems += $0 }
                         .frame(width: 320, height: 300)
                 }
             }
+        }
+
+        /// As a Mac's sheet does, with a window nobody sees.
+        private struct InSheet: NSViewRepresentable {
+            let window: NSWindow?
+            let children: OuroScreenChildren
+            func makeNSView(context: Context) -> NSView {
+                window?.contentView = NSHostingView(rootView: children)
+                return NSView()
+            }
+            func updateNSView(_ view: NSView, context: Context) {}
         }
 
         /// SwiftUI gives focus only in a key window, and this one never takes the keyboard from the person at the Mac.
@@ -76,14 +90,15 @@ extension KeptFieldTests {
                 try await until("the field") { self.input != nil }
             }
 
-            var input: NSTextField? { window.contentView.flatMap(Self.input) }
+            private var place: NSWindow { app.sheet ?? window }
+            var input: NSTextField? { place.contentView.flatMap(Self.input) }
             private static func input(in view: NSView) -> NSTextField? {
                 (view as? NSTextField) ?? view.subviews.lazy.compactMap { input(in: $0) }.first
             }
 
             func editor() throws -> NSTextView {
                 if let now = input?.currentEditor() as? NSTextView { return now }
-                window.makeFirstResponder(input)
+                place.makeFirstResponder(input)
                 let editor = try #require(input?.currentEditor() as? NSTextView)
                 editor.setSelectedRange(NSRange(location: editor.string.utf16.count, length: 0))
                 return editor
@@ -102,13 +117,13 @@ extension KeptFieldTests {
             func close() { window.contentView = nil; window.close() }
         }
 
-        private static func screen(_ text: String = "", edit: String? = nil, in box: String? = nil, _ more: A2UIObject = [:], hasField: Bool = true, hasPress: Bool = true) -> ComposedNode {
+        private static func screen(_ text: String = "", edit: String? = nil, in box: String? = nil, a kind: String = "Stack", _ more: A2UIObject = [:], hasField: Bool = true, hasPress: Bool = true) -> ComposedNode {
             var props = more
             props["label"] = .string("Name")
             props["text"] = .string(text)
             if let edit { props["edit"] = .string(edit) }
             var field = ComposedNode(id: "name", component: "Screen.TextField", props: props)
-            if let box { field = ComposedNode(id: box, component: "Stack", props: [:], children: [field]) }
+            if let box { field = ComposedNode(id: box, component: kind, props: [:], children: [field]) }
             let press = ComposedNode(id: "go", component: "App.Press", props: ["label": .string("Go")])
             return ComposedNode(id: "screen", component: "Stack", props: [:], children: (hasField ? [field] : []) + (hasPress ? [press] : []))
         }
@@ -285,6 +300,28 @@ extension KeptFieldTests {
                 #expect(here.text == mine)
                 #expect(try there.editor().hasMarkedText())
             }
+        }
+
+        @Test func aHalfComposedWordInASheetIsFinishedBeforeAPress() async throws {
+            let app = try App(Self.screen(in: "box", a: "App.Sheet"))
+            let sheet = KeyWindow(contentRect: CGRect(x: 0, y: 0, width: 320, height: 100), styleMask: [.titled], backing: .buffered, defer: false)
+            sheet.isReleasedWhenClosed = false
+            sheet.alphaValue = 0
+            sheet.orderBack(nil)
+            sheet.becomeKey()
+            app.sheet = sheet
+            let shown = try await Shown(app)
+            defer {
+                shown.close()
+                sheet.contentView = nil
+                sheet.close()
+            }
+            try shown.type("a")
+            try shown.compose("に")
+            app.press()
+            try await shown.until("the press") { app.heard.last == "go press" }
+            #expect(app.heard.first?.hasPrefix("name change aに ") == true)
+            #expect(try !shown.editor().hasMarkedText())
         }
 
         @Test func aFieldThatLeavesTellsItsLastWordsOnce() async throws {

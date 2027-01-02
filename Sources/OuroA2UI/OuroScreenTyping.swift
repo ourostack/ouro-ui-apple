@@ -18,6 +18,8 @@ import OuroHX
     @ObservationIgnored private var send: (@MainActor (OuroScreenEvent) -> Void)?
     @ObservationIgnored private var resting: Task<Void, Never>?
     @ObservationIgnored private let id: String
+    /// The window it's in. On a Mac a sheet has its own.
+    @ObservationIgnored let place = OuroWindowPlace()
     /// It has gone when its drawing has, and a view on its way out can still type.
     @ObservationIgnored private weak var typing: OuroScreenTyping?
 
@@ -126,9 +128,8 @@ import OuroHX
         init(_ node: ComposedNode) { (id, component) = (bytes(node.id), node.component) }
     }
 
-    /// The window this drawing is in.
-    let place = OuroWindowPlace()
-    let halfWord: OuroHalfWord
+    private let given: OuroHalfWord?
+    private(set) lazy var halfWord = given ?? .inTheField { [weak self] in self?.current?.place }
     /// The field somebody is in, which is the one a half-composed word is in.
     fileprivate weak var current: OuroTypedField?
     private var fields: [Key: OuroTypedField] = [:]
@@ -138,7 +139,7 @@ import OuroHX
     /// Where the person was in a field the tree moved, until its new view has focus.
     private var caret: (field: OuroTypedField, range: NSRange)?
 
-    init(halfWord: OuroHalfWord? = nil) { self.halfWord = halfWord ?? .inTheField(of: place) }
+    init(halfWord: OuroHalfWord? = nil) { given = halfWord }
 
     fileprivate func isHalfWord(in field: OuroTypedField) -> Bool { current === field && halfWord.isThere() }
 

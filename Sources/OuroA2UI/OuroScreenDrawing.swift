@@ -49,7 +49,6 @@ package struct OuroScreenDrawing: View {
             send(event)
         }
         OuroScreenNodeView(node: tree, pen: pen, focus: $focus, spoken: $spoken)
-            .background { OuroWindowReader(typing.place).accessibilityHidden(true) }
             .onChange(of: tree, initial: true) { _, now in
                 words.add(typing)
                 typing.redrawn(now, send)
@@ -282,6 +281,7 @@ private struct OuroScreenTextField: View {
             send(OuroScreenEvent(id: node.id, event: "submit"))
         }
         .hosted(OuroFieldHost(id: bytes(node.id), focus: focus, spoken: spoken))
+        .background { OuroWindowReader(field.place).opacity(0).accessibilityHidden(true) }
         // Return is for this field, not for a form around the screen.
         .submitScope()
         .disabled(node.props["disabled"] == .bool(true))

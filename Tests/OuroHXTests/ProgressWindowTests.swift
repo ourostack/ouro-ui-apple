@@ -1,6 +1,7 @@
 #if os(macOS)
 import AppKit
 import OuroHX
+import OuroTestReading
 import SwiftUI
 import Testing
 
@@ -10,9 +11,8 @@ import Testing
     }
 
     @Test func progressHasARoleNameAndValue() async throws {
-        let app = NSApplication.shared, ask = NSSelectorFromString("accessibilitySetValue:forAttribute:")
-        _ = app.perform(ask, with: true, with: "AXEnhancedUserInterface")
-        defer { _ = app.perform(ask, with: false, with: "AXEnhancedUserInterface") }
+        AssistiveReading.begin()
+        defer { AssistiveReading.end() }
 
         // A Mac has two roles for progress: its own bar is a busy indicator while its value is unknown.
         let known = "AXProgressIndicator", unknown = "AXBusyIndicator"

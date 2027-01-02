@@ -748,7 +748,7 @@ final class ComponentClaimTests: XCTestCase {
             let frame = toast.frame
             if frame.height + 24 <= field.frame.minY - top() { return frame.minY >= top() - 1 }
             // The label is a line of text, no taller than the box, and the gaps around it come to 24 points.
-            return frame.maxY >= field.frame.minY - field.frame.height - 24
+            return frame.maxY >= max(top() + 24, field.frame.minY - field.frame.height - 24)
         }, "\(name): the toast at \(toast.frame) is out of sight, with the sheet from \(top()) and the field at \(field.frame)")
     }
 

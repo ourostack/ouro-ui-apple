@@ -182,6 +182,10 @@
         "from": "standard/hx/components/page-header.spec.json",
         "sha256": "b55dbf74acced1a6edb073344588c68eaf9d5c0253709c5ba078e44d5db7b6f5"
       },
+      "Tests/OuroHXTests/Specs/page.spec.json": {
+        "from": "standard/hx/components/page.spec.json",
+        "sha256": "29aacf97a5eff8f7cbb14365452a704174c79b8ce1bec2e43c742570d966148c"
+      },
       "Tests/OuroHXTests/Specs/progress.spec.json": {
         "from": "standard/hx/components/progress.spec.json",
         "sha256": "dde723282a6cb502551077d329789179b53e5e6c7a0f37c867c654dfb6cf5550"
@@ -288,9 +292,9 @@
       "sha256": "a7eb1fde3ea74533de54e407e486bb25e7a95aceea2bd7d396989060f98cf09c"
     },
     "Tests/OuroAppTests/Resources/app-host.cases.json": {
-      "coreTag": "v1.18.38",
+      "coreTag": "v1.18.41",
       "asset": "app-host.cases.json",
-      "sha256": "1c86681a169e79b4323ba1339465778602acdb2d3d8f80a9e2677a35074f7209"
+      "sha256": "ec0f6c9581e28b1211d85364bf76aef2fa767d60f16653df58ef56a68bf93441"
     },
     "Sources/OuroA2UI/Resources/ouro-fluid.js": {
       "coreTag": "v1.18.26",

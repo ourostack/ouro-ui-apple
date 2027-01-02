@@ -28,9 +28,13 @@ struct OuroScreenPart: Sendable {
     let slots: [String]
     /// Which of its slots only show things. Nothing a person can use goes in one.
     let showsOnly: [String]
+    /// The props that are a colour of the app's own, as `#rrggbb`.
+    let colors: [String]
+    /// The props that are only spoken, beside its name.
+    let alsoSpoken: [String]
 
     init(_ spec: A2UIComponentSpec, events: [(name: String, fields: [OuroScreenField])] = [], namedBy: String? = nil, covers: Bool = false, exact: Bool = false,
-         slots: [String] = [], showsOnly: [String] = []) {
+         slots: [String] = [], showsOnly: [String] = [], colors: [String] = [], alsoSpoken: [String] = []) {
         self.spec = spec
         self.events = events
         self.namedBy = namedBy
@@ -38,6 +42,8 @@ struct OuroScreenPart: Sendable {
         self.exact = exact
         self.slots = slots
         self.showsOnly = showsOnly
+        self.colors = colors
+        self.alsoSpoken = alsoSpoken
     }
 
     func event(_ name: String) -> [OuroScreenField]? { events.first { bytes($0.name) == bytes(name) }?.fields }
@@ -57,7 +63,7 @@ public struct OuroScreenCatalogError: Error, Sendable, Equatable, CustomStringCo
 }
 
 /// Preview: what an app's own screen may hold. That is Ouro HX's components that only show things, Ouro's screen parts
-/// (`Screen.Button`, `Screen.Item` and `Screen.Centered`) and the app's own parts, named `App.` and then a capital letter.
+/// (`Screen.Button`, `Screen.Item`, `Screen.Centered` and `Screen.Page`) and the app's own parts, named `App.` and then a capital letter.
 ///
 /// It isn't an ``A2UICatalog``, so nothing that takes an agent's catalog takes it: a card could otherwise pretend to be
 /// the app. Core's `screenCatalog`.
@@ -121,6 +127,16 @@ public struct OuroScreenCatalog: Sendable, Equatable {
             A2UIProp(name: "gap", description: "Space between its children, as in a Stack.", required: false, kind: .enumeration(values: ["none", "small", "medium", "large"], default: "medium")),
             A2UIProp(name: "children", description: "What it holds, from the top down, as in a vertical Stack, except that each child that keeps its own width is in the middle, and so is every line of a Heading or a Text. Only its own children: what is inside one of them, such as the words in a Card or a vertical Stack, stays as it was.", required: true, kind: .children),
         ]))),
+        ("Screen.Page", OuroScreenPart(A2UIComponentSpec(description: "A whole screen: a bar with its title, and under it what it holds, which scrolls and can be refreshed. It is the root of its tree.", props: [
+            A2UIProp(name: "title", description: "The page's name, in the bar.", required: true, kind: .string),
+            A2UIProp(name: "fill", description: "A colour of the app's own for the bar, such as #6b3f1d, the same in light and dark. The kit draws what is on it black or white, whichever reads better.", required: false, kind: .string),
+            A2UIProp(name: "layout", description: "inset puts margins around the children and a gap between them; edge has neither, for rows that run from side to side.", required: false, kind: .enumeration(values: ["inset", "edge"], default: "inset")),
+            A2UIProp(name: "refreshable", description: "A person can ask for what's new, by pulling the page down or with the platform's other ways.", required: false, kind: .boolean(default: false)),
+            A2UIProp(name: "refreshing", description: "What's new is on its way, whoever asked. The page can still be used, and can't be refreshed again.", required: false, kind: .boolean(default: false)),
+            A2UIProp(name: "refreshLabel", description: "The name of the button or action that refreshes, when Refresh isn't right.", required: false, kind: .string),
+            A2UIProp(name: "refreshingLabel", description: "What assistive technology says while it refreshes, when Refreshing isn't right.", required: false, kind: .string),
+            A2UIProp(name: "children", description: "What it holds, from the top down, laid out as in a vertical Stack. A Heading in it is level 2 or 3, because the title is level 1.", required: false, kind: .children),
+        ]), events: [("refresh", [])], namedBy: "title", colors: ["fill"], alsoSpoken: ["refreshLabel", "refreshingLabel"])),
     ]
 }
 

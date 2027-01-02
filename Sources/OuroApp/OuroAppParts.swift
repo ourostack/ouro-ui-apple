@@ -35,7 +35,7 @@ public struct OuroAppParts: View {
     }
 
     public var body: some View {
-        OuroScreenDrawing(tree: screen.tree, components: components, focus: screen.focus.map { OuroScreenFocus(id: $0.id, turn: $0.turn) }) { [send = screen.send] event in
+        OuroScreenDrawing(tree: screen.tree, components: components, focus: screen.focus.map { OuroScreenFocus(id: $0.id, turn: $0.turn) }, answers: screen.answers) { [send = screen.send] event in
             send(OuroAppEvent(event))
         }
     }

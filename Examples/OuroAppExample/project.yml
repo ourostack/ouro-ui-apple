@@ -57,6 +57,9 @@ targets:
     sources: [UITests]
     dependencies:
       - target: OuroAppExample
+      # Folds the iPhone Duo in DuoTests.
+      - package: OuroUIApple
+        product: OuroHXTesting
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: bot.ouro.app-example.uitests

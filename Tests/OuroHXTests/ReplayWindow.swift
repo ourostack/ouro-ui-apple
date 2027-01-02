@@ -57,6 +57,8 @@ import SwiftUI
                 if let event = app.nextEvent(matching: .any, until: Date(timeIntervalSinceNow: 0.05), inMode: .default, dequeue: true) {
                     if event.type == .keyDown || event.type == .keyUp {
                         if event.type == .keyDown { note("the window got key \(event.keyCode)") }
+                        // An app gives a key with Command to its key window as a shortcut first.
+                        if event.type == .keyDown, event.modifierFlags.contains(.command), shared.performKeyEquivalent(with: event) { continue }
                         shared.sendEvent(event)
                     } else {
                         app.sendEvent(event)
@@ -105,10 +107,12 @@ import SwiftUI
         let parts = name.split(separator: "+").map(String.init)
         guard let last = parts.last, let (code, characters) = Self.keys[last] else { throw ReplayError("no key \(name)") }
         let shift = parts.contains("Shift")
+        var held: NSEvent.ModifierFlags = shift ? .shift : []
+        if parts.contains("Command") { held.insert(.command) }
         let typed = shift && last == "Tab" ? "\u{19}" : characters
         for type in [NSEvent.EventType.keyDown, .keyUp] {
             let event = NSEvent.keyEvent(
-                with: type, location: .zero, modifierFlags: shift ? .shift : [], timestamp: ProcessInfo.processInfo.systemUptime,
+                with: type, location: .zero, modifierFlags: held, timestamp: ProcessInfo.processInfo.systemUptime,
                 windowNumber: window.windowNumber, context: nil, characters: typed, charactersIgnoringModifiers: typed, isARepeat: false, keyCode: code)
             NSApp.postEvent(try event.orThrow("no event for \(name)"), atStart: false)
         }
@@ -116,7 +120,7 @@ import SwiftUI
 
     private static let keys: [String: (UInt16, String)] = [
         "Tab": (48, "\t"), "Space": (49, " "), "Enter": (36, "\r"), "Escape": (53, "\u{1b}"),
-        "ArrowDown": (125, "\u{F701}"), "ArrowUp": (126, "\u{F700}"),
+        "ArrowDown": (125, "\u{F701}"), "ArrowUp": (126, "\u{F700}"), "R": (15, "r"),
     ]
 
     /// Clicks at a point on screen, in the replay's window or a menu's.

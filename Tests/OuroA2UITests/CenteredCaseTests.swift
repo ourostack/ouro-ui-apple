@@ -8,7 +8,8 @@ import Testing
 /// line of words, within a point. They run here on a Mac, and on an iPhone in the OuroAppExample project, where the text
 /// sizes are an iPhone's.
 ///
-/// Two things stand in for parts this kit doesn't have yet: a vertical Stack for the page, and a tile for its picture.
+/// A vertical Stack stands in for the page, whose bar and margins aren't what these measure, and a tile for its picture, which
+/// this kit doesn't have yet.
 @MainActor @Suite struct CenteredCaseTests {
     struct Case: Sendable, CustomTestStringConvertible {
         let json: A2UIJSON

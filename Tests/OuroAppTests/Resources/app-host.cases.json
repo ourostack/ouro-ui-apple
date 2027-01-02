@@ -1,5 +1,5 @@
 {
-  "version": "3.1.0",
+  "version": "3.2.0",
   "parts": {"App.Note":{"description":"Words a person writes.","namedBy":"label","props":{"label":{"description":"What to write.","required":true,"type":{"kind":"string"}},"text":{"description":"What it says.","type":{"kind":"string"}},"edit":{"description":"The edit that text answers.","type":{"kind":"string"}},"disabled":{"description":"Can't be written in.","type":{"kind":"boolean","default":false}}},"events":{"submit":{"description":"A person sent it.","value":{"text":{"description":"Its words.","type":"string"},"edit":{"description":"The edit's number.","type":"number"}}},"change":{"description":"What it says now.","value":{"text":{"description":"Its words.","type":"string"},"edit":{"description":"The edit's number.","type":"number"}}}}}},
   "packets": [
     {"why":"start's 32 bytes","to":"brain","value":{"v":3,"now":1,"type":"start","capabilities":[],"link":null,"seed":{"$bytes":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="},"device":{"timeZone":{"name":"UTC","from":-8640000000000000,"until":8640000000000000,"offsetSeconds":0,"transitions":[]},"firstDayOfWeek":7,"language":"en","network":"online","textSize":1,"reducedMotion":false}},"json":{"v":3,"now":1,"type":"start","capabilities":[],"link":null,"seed":0,"device":{"timeZone":{"name":"UTC","from":-8640000000000000,"until":8640000000000000,"offsetSeconds":0,"transitions":[]},"firstDayOfWeek":7,"language":"en","network":"online","textSize":1,"reducedMotion":false}},"bytes":["AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="]},
@@ -37,6 +37,39 @@
         {"input":{"type":"message","message":{"v":3,"now":1704067200002,"type":"device","change":"timeZone","value":{"name":"America/Los_Angeles","from":1704067200000,"until":1735689600000,"offsetSeconds":-28800,"transitions":[{"at":1710064800000,"offsetSeconds":-25200},{"at":1730624400000,"offsetSeconds":-28800}]}}},"expect":{"effects":[{"type":"send","message":{"v":3,"now":1704067200002,"type":"device","change":"timeZone","value":{"name":"America/Los_Angeles","from":1704067200000,"until":1735689600000,"offsetSeconds":-28800,"transitions":[{"at":1710064800000,"offsetSeconds":-25200},{"at":1730624400000,"offsetSeconds":-28800}]}}}]}},
         {"input":{"type":"reply","generation":1,"now":1704067200003,"reply":{"v":3}},"expect":{"effects":[]}},
         {"input":{"type":"message","message":{"v":3,"now":1704067200004,"type":"device","change":"firstDayOfWeek","value":7}},"expect":{"effects":[{"type":"send","message":{"v":3,"now":1704067200004,"type":"device","change":"firstDayOfWeek","value":7}}]}}
+      ]
+    },
+    {
+      "id": "foldable-starts-shut",
+      "description": "A foldable opened while shut says so in start, and the brain hears when it is opened.",
+      "covers": ["serialized-messages"],
+      "steps": [
+        {"input":{"type":"open","platform":"phone","now":1,"lock":"acquired","store":{"revision":1,"unprovedStarts":0,"inbox":[]},"start":{"v":3,"now":1,"type":"start","capabilities":[],"link":null,"seed":{"$bytes":"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE="},"device":{"timeZone":{"name":"UTC","from":-8640000000000000,"until":8640000000000000,"offsetSeconds":0,"transitions":[]},"firstDayOfWeek":7,"language":"en","network":"online","textSize":1,"reducedMotion":false,"foldedShut":true}}},"expect":{"effects":[{"type":"lock","action":"acquire"},{"type":"persist-starts","count":1},{"type":"send","message":{"v":3,"now":1,"type":"start","capabilities":[],"link":null,"seed":{"$bytes":"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE="},"device":{"timeZone":{"name":"UTC","from":-8640000000000000,"until":8640000000000000,"offsetSeconds":0,"transitions":[]},"firstDayOfWeek":7,"language":"en","network":"online","textSize":1,"reducedMotion":false,"foldedShut":true}}}]}},
+        {"input":{"type":"reply","generation":1,"now":2,"reply":{"v":3}},"expect":{"effects":[]}},
+        {"input":{"type":"message","message":{"v":3,"now":3,"type":"device","change":"foldedShut","value":false}},"expect":{"effects":[{"type":"send","message":{"v":3,"now":3,"type":"device","change":"foldedShut","value":false}}]}},
+        {"input":{"type":"reply","generation":1,"now":4,"reply":{"v":3}},"expect":{"effects":[]}}
+      ]
+    },
+    {
+      "id": "foldable-shuts-and-opens",
+      "description": "A foldable is shut while the app runs, and opened again before the brain has answered: both reach it, in order.",
+      "covers": ["serialized-messages"],
+      "steps": [
+        {"input":{"type":"open","platform":"phone","now":1,"lock":"acquired","store":{"revision":1,"unprovedStarts":0,"inbox":[]},"start":{"v":3,"now":1,"type":"start","capabilities":[],"link":null,"seed":{"$bytes":"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE="},"device":{"timeZone":{"name":"UTC","from":-8640000000000000,"until":8640000000000000,"offsetSeconds":0,"transitions":[]},"firstDayOfWeek":7,"language":"en","network":"online","textSize":1,"reducedMotion":false,"foldedShut":false}}},"expect":{"effects":[{"type":"lock","action":"acquire"},{"type":"persist-starts","count":1},{"type":"send","message":{"v":3,"now":1,"type":"start","capabilities":[],"link":null,"seed":{"$bytes":"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE="},"device":{"timeZone":{"name":"UTC","from":-8640000000000000,"until":8640000000000000,"offsetSeconds":0,"transitions":[]},"firstDayOfWeek":7,"language":"en","network":"online","textSize":1,"reducedMotion":false,"foldedShut":false}}}]}},
+        {"input":{"type":"reply","generation":1,"now":2,"reply":{"v":3}},"expect":{"effects":[]}},
+        {"input":{"type":"message","message":{"v":3,"now":3,"type":"device","change":"foldedShut","value":true}},"expect":{"effects":[{"type":"send","message":{"v":3,"now":3,"type":"device","change":"foldedShut","value":true}}]}},
+        {"input":{"type":"message","message":{"v":3,"now":5,"type":"device","change":"foldedShut","value":false}},"expect":{"effects":[]}},
+        {"input":{"type":"reply","generation":1,"now":6,"reply":{"v":3}},"expect":{"effects":[{"type":"send","message":{"v":3,"now":5,"type":"device","change":"foldedShut","value":false}}]}},
+        {"input":{"type":"reply","generation":1,"now":7,"reply":{"v":3}},"expect":{"effects":[]}}
+      ]
+    },
+    {
+      "id": "device-does-not-fold",
+      "description": "A device that doesn't fold, or can't tell, starts as not shut.",
+      "covers": ["serialized-messages"],
+      "steps": [
+        {"input":{"type":"open","platform":"web","now":1,"lock":"acquired","store":{"revision":1,"unprovedStarts":0,"inbox":[]},"start":{"v":3,"now":1,"type":"start","capabilities":[],"link":null,"seed":{"$bytes":"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE="},"device":{"timeZone":{"name":"UTC","from":-8640000000000000,"until":8640000000000000,"offsetSeconds":0,"transitions":[]},"firstDayOfWeek":7,"language":"en","network":"online","textSize":1,"reducedMotion":false,"foldedShut":false}}},"expect":{"effects":[{"type":"lock","action":"acquire"},{"type":"send","message":{"v":3,"now":1,"type":"start","capabilities":[],"link":null,"seed":{"$bytes":"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE="},"device":{"timeZone":{"name":"UTC","from":-8640000000000000,"until":8640000000000000,"offsetSeconds":0,"transitions":[]},"firstDayOfWeek":7,"language":"en","network":"online","textSize":1,"reducedMotion":false,"foldedShut":false}}}]}},
+        {"input":{"type":"reply","generation":1,"now":2,"reply":{"v":3}},"expect":{"effects":[]}}
       ]
     },
     {

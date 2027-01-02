@@ -106,7 +106,7 @@ These are the claims in ouro-ui-core's [`standard/hx/components.md`](https://git
 - **A toast with an action waits** (`toast.action-stays`): it stays until dismissed unless you give it a duration.
   Any toast's countdown waits while VoiceOver, Switch Control or a pointer is on it, and starts over when they leave.
   Up to three toasts show at once, one at the accessibility text sizes, so a stack never hides the screen. Toasts
-  show above an open `.ouroSheet`, and one sent with the id of a toast already showing replaces it as a new
+  show on an open `.ouroSheet`, in room it leaves for them so they cover nothing in it, and one sent with the id of a toast already showing replaces it as a new
   showing: VoiceOver hears it and its countdown starts over.
 - **A banner speaks once** when it arrives, and again only when its words change, not each time it scrolls back
   into view.
@@ -148,7 +148,8 @@ What the components don't do for you, and how to match them:
   ```
 - **A sheet with a field.** At the accessibility sizes the whole sheet scrolls, title and actions too; while the
   keyboard is up, the field being typed in stays in view wherever it sits, and the actions under it when they fit,
-  never cut by the keyboard's edge; once someone scrolls, it stays where they put it. Below those sizes the title and
+  never cut by the keyboard's edge. In a note taller than the sheet, the line being typed stays in view. Once someone
+  scrolls, the sheet stays where they put it, until they type in a note again. Below those sizes the title and
   actions stay put above the keyboard and the body scrolls between them. The gallery checks this for a fitted
   sheet and for one at the `.large` detent. Use `TextField(_:text:prompt:axis: .vertical)` so long
   words wrap instead of running out of the field.

@@ -38,7 +38,7 @@ import Testing
                 _ = try typing(in: field)
                 toast("Saved \(count)", duration: .untilDismissed)
                 try await Task.sleep(for: .seconds(1))
-                if editor(of: field) != nil { break }
+                if focusedEditor(of: field) != nil { break }
             }
             let shows = try await until { whole(field) }
             #expect(shows, "with \(count) toasts the field shows only \(shown(field)) of \(field.bounds)")
@@ -92,7 +92,7 @@ import Testing
         }
         #expect(try await until { !whole(note) && shown(note).height > 0 }, "the note never outgrew the sheet: it shows \(shown(note)) of \(note.bounds), typed \(note.stringValue.count) characters")
         let follows = try await until {
-            if editor(of: note) == nil { try type("Stir. ", in: note) }
+            if focusedEditor(of: note) == nil { try type("Stir. ", in: note) }
             return shown(note).maxY >= note.bounds.maxY - 1 && shown(note).height > 40
         }
         #expect(follows, "the note shows only \(shown(note)) of \(note.bounds)")
@@ -100,16 +100,16 @@ import Testing
 
     /// The editor of the field being typed in. SwiftUI's fields share one between all windows, so a field that takes focus
     /// in a test running beside this one takes it from here.
-    private func editor(of field: NSTextField) -> NSTextView? {
+    private func focusedEditor(of field: NSTextField) -> NSTextView? {
         guard let editor = field.currentEditor() as? NSTextView, field.window?.firstResponder === editor else { return nil }
         return editor
     }
 
     /// The field's editor, taken back and ready to go on at the end when another window had it.
     private func typing(in field: NSTextField) throws -> NSTextView {
-        if let editor = editor(of: field) { return editor }
+        if let editor = focusedEditor(of: field) { return editor }
         try #require(field.window?.makeFirstResponder(field) == true)
-        let editor = try #require(editor(of: field))
+        let editor = try #require(focusedEditor(of: field))
         editor.setSelectedRange(NSRange(location: (editor.string as NSString).length, length: 0))
         return editor
     }
